@@ -47,4 +47,6 @@ Set-Clipboard $password
 Start-Process $page
 Read-Host 'Press Enter here when that is saved'
 Set-Clipboard ' '
-Write-Host 'Done. The next build is signed with your own key.'
+Write-Host 'Done. Now make a build that uses it: press Run workflow on the page that opens, then the green Run workflow button.'
+Write-Host 'Install the files of that new build, not of an older one.'
+Start-Process 'https://github.com/ariellevicode/grindquest/actions/workflows/build.yml'

@@ -4,7 +4,19 @@ Healthy habits as a quest, on your phone, your watch and your PC.
 
 **First build:** water and supplements in one tap, reminders to drink that spread a day's water evenly, steps and sleep from Samsung Health, and three looks to switch between: Trail, Scoreboard and Day line.
 
-## Install
+## 1. Your own signing key, once
+
+Do this before the first install. Android only installs an update over an app that was signed with the same key. The key is made on your own PC and stored as a GitHub secret, never in this repository. Paste this in PowerShell and follow what it says:
+
+```powershell
+irm https://raw.githubusercontent.com/ariellevicode/grindquest/main/tools/make-signing-key.ps1 | iex
+```
+
+Then make a build that uses it: open [Build](https://github.com/ariellevicode/grindquest/actions/workflows/build.yml), press **Run workflow** twice, and wait for the green tick.
+
+Without your key every build gets a throwaway one, and a newer version can only be installed after removing the old one, which removes its data too.
+
+## 2. Install
 
 Open the newest green run of [Build on main](https://github.com/ariellevicode/grindquest/actions/workflows/build.yml?query=branch%3Amain) while signed in to GitHub. The files are at the bottom of its page, under Artifacts.
 
@@ -21,16 +33,6 @@ irm https://raw.githubusercontent.com/ariellevicode/grindquest/main/tools/instal
 ```
 
 **Steps and sleep:** in Samsung Health on the phone, open Settings, Health Connect, and allow steps and sleep. Then press Connect in grindquest's Settings.
-
-## Your own signing key, once
-
-Android only installs an update over an app that was signed with the same key. The key is made on your own PC and stored as a GitHub secret, never in this repository:
-
-```powershell
-irm https://raw.githubusercontent.com/ariellevicode/grindquest/main/tools/make-signing-key.ps1 | iex
-```
-
-Do this before the first install. Without it every build gets a throwaway key, and a newer version can only be installed after removing the old one, which removes its data too.
 
 ## How it's built
 
