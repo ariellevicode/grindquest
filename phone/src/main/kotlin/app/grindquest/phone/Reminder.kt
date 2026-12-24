@@ -42,7 +42,8 @@ class Reminder(private val context: Context, private val quest: Quest) {
         if (due == null || due > today.minute || !quest.remindersOn) notifications.cancel(ID)
 
         val intent = broadcast(FIRE)
-        val at = quest.nextReminder()
+        // Without permission nothing counts as shown, so the reminder comes as soon as it is allowed.
+        val at = quest.nextReminder().takeIf { allowed }
         if (at == null) {
             alarms.cancel(intent)
             return
@@ -54,7 +55,7 @@ class Reminder(private val context: Context, private val quest: Quest) {
 
     fun fire() {
         val at = quest.nextReminder()
-        if (at != null && at <= System.currentTimeMillis() + 1000) {
+        if (allowed && at != null && at <= System.currentTimeMillis() + 1000) {
             show()
             quest.reminderShown() // Sets the next alarm as well.
         } else {
@@ -74,7 +75,6 @@ class Reminder(private val context: Context, private val quest: Quest) {
 
     @SuppressLint("MissingPermission") // Checked with areNotificationsEnabled.
     private fun show() {
-        if (!allowed) return
         val today = quest.today()
         val glass = "${today.water.glassMl} ml"
         val title = when (today.look) {

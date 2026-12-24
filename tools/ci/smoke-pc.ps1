@@ -19,7 +19,16 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $titles = [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
 Write-Host "Windows on the screen: $($titles -join ' | ')"
 Get-Process grindquest | Format-Table Id, MainWindowTitle, Path | Out-String | Write-Host
-if ($titles -notcontains 'grindquest') { throw 'The window never opened' }
+if ($titles -notcontains 'grindquest') {
+    # Say what is on the screen instead, such as an error box, and what the app wrote down.
+    [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) |
+        Where-Object { $_.Current.Name -like 'grindquest*' } |
+        ForEach-Object { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Write-Host "It says: $($_.Current.Name)" } }
+    Get-ChildItem $env:GRINDQUEST_HOME -ErrorAction SilentlyContinue | Out-String | Write-Host
+    Get-Content "$env:GRINDQUEST_HOME\crash.txt" -ErrorAction SilentlyContinue | Write-Host
+    Get-Content (Join-Path (Split-Path $exe) 'app\grindquest.cfg') | Write-Host
+    throw 'The window never opened'
+}
 if ($titles -notcontains 'grindquest reminder') { Write-Host 'No reminder is showing right now, which is right outside waking hours.' }
 if (-not (Test-Path "$env:GRINDQUEST_HOME\journal.jsonl")) { throw 'No reminder was shown and nothing was saved' }
 $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').grindquest

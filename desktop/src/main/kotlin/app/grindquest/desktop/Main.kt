@@ -29,12 +29,18 @@ import app.grindquest.ui.PcApp
 import app.grindquest.ui.Tab
 import kotlinx.coroutines.delay
 import java.awt.Dimension
+import java.io.File
 import kotlin.system.exitProcess
 
 private const val AUTOSTART = "autostart"
 
 fun main(args: Array<String>) {
     val home = Home.take() ?: exitProcess(0)
+    // The installed app has no console, so whatever goes wrong is written where it can be found.
+    Thread.setDefaultUncaughtExceptionHandler { _, problem ->
+        File(home.folder, "crash.txt").writeText(problem.stackTraceToString())
+        exitProcess(1)
+    }
     val quest = Quest(FileJournal(home.journal), home.device)
     // Written again at every start, because an update can move the program.
     Windows.setAutostart(quest.local(AUTOSTART, true))

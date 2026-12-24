@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         visit++
+        app.reminder.update() // Someone may just have allowed notifications.
     }
 
     private fun extras(health: Health.Status): List<Extra> = buildList {
