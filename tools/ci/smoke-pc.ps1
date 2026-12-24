@@ -1,0 +1,25 @@
+# Installs the PC app like a person would, starts it, and takes a picture of the screen.
+param([string]$Msi)
+$ErrorActionPreference = 'Stop'
+$env:GRINDQUEST_HOME = Join-Path $env:RUNNER_TEMP 'home'
+New-Item -ItemType Directory -Force shots | Out-Null
+$done = Start-Process msiexec -ArgumentList '/i', "`"$Msi`"", '/qn', '/l*v', 'shots\install.log' -Wait -PassThru
+if ($done.ExitCode -ne 0) { Get-Content shots\install.log -Tail 40; throw "Installing failed with $($done.ExitCode)" }
+$exe = Join-Path $env:LOCALAPPDATA 'grindquest\grindquest.exe'
+if (-not (Test-Path $exe)) { throw "Nothing was installed at $exe" }
+$app = Start-Process $exe -PassThru
+Start-Sleep 20
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$picture = New-Object Drawing.Bitmap $bounds.Width, $bounds.Height
+[Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Location, [Drawing.Point]::Empty, $bounds.Size)
+$picture.Save((Join-Path $PWD 'shots\pc.png'))
+if ($app.HasExited) { throw 'The app closed by itself' }
+if (-not (Get-Process grindquest | Where-Object MainWindowTitle -eq 'grindquest')) { throw 'The window never opened' }
+if (-not (Test-Path "$env:GRINDQUEST_HOME\journal.jsonl")) { throw 'No reminder was shown and nothing was saved' }
+$run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').grindquest
+if ($run -ne "`"$exe`" --tray") { throw "Starts with Windows as: $run" }
+$second = Start-Process $exe -PassThru -Wait
+if ($second.ExitCode -ne 0) { throw 'Starting it twice went wrong' }
+Get-Process grindquest | Stop-Process
+Write-Host 'The PC app installs, opens, reminds and starts with Windows.'

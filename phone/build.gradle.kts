@@ -42,10 +42,7 @@ android {
 }
 
 kotlin {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
-        optIn.add("androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi")
-    }
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
 dependencies {

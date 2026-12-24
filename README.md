@@ -2,4 +2,51 @@
 
 Healthy habits as a quest, on your phone, your watch and your PC.
 
-First build in progress: water and supplement logging, water reminders, steps and sleep, and three looks to switch between.
+**First build:** water and supplements in one tap, reminders to drink that spread a day's water evenly, steps and sleep from Samsung Health, and three looks to switch between: Trail, Scoreboard and Day line.
+
+## Install
+
+Open the newest green run of [Build on main](https://github.com/ariellevicode/grindquest/actions/workflows/build.yml?query=branch%3Amain) while signed in to GitHub. The files are at the bottom of its page, under Artifacts.
+
+| File | For | How |
+| --- | --- | --- |
+| `grindquest-phone.apk` | Android phone, Android 9 or newer | Open the page on the phone, download it, tap it, and allow installing from the browser when asked. |
+| `grindquest-watch.apk` | Watch with Wear OS 3 or newer (Galaxy Watch 4 and later) | Download it on the PC and run the line below. |
+| `grindquest-pc.msi` | Windows 10 or 11 | Double-click it. Windows warns about an unknown publisher: More info, Run anyway. |
+
+For the watch, paste this in PowerShell on the PC and follow what it says:
+
+```powershell
+irm https://raw.githubusercontent.com/ariellevicode/grindquest/main/tools/install-watch.ps1 | iex
+```
+
+**Steps and sleep:** in Samsung Health on the phone, open Settings, Health Connect, and allow steps and sleep. Then press Connect in grindquest's Settings.
+
+## Your own signing key, once
+
+Android only installs an update over an app that was signed with the same key. The key is made on your own PC and stored as a GitHub secret, never in this repository:
+
+```powershell
+irm https://raw.githubusercontent.com/ariellevicode/grindquest/main/tools/make-signing-key.ps1 | iex
+```
+
+Do this before the first install. Without it every build gets a throwaway key, and a newer version can only be installed after removing the old one, which removes its data too.
+
+## How it's built
+
+| Module | What it is |
+| --- | --- |
+| `core` | Everything the app knows and decides, without a screen: logging, the water plan, sleep, sync. Tested. |
+| `ui` | All screens in all three looks, shared by the phone, the watch and the PC. |
+| `android-common` | What phone and watch share: storage and their direct sync. |
+| `phone`, `watch`, `desktop` | One small app each. |
+
+Everything is stored on the device itself. Phone and watch keep each other up to date directly. The PC keeps its own data for now: an online store plugs in as another `SyncPeer`.
+
+Look and colours are described in [docs/design/themes.md](docs/design/themes.md).
+
+```
+./gradlew :core:test            tests, no Android needed
+./gradlew :desktop:run          the PC app
+./gradlew :phone:assembleRelease :watch:assembleRelease
+```
