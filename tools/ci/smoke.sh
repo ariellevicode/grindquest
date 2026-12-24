@@ -9,17 +9,19 @@ else image="system-images;android-35;google_apis;x86_64"; device=pixel_5; fi
 # The two tools disagree about where emulators live unless told.
 export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
 
-fail() { echo "FAILED: $1"; echo "On the screen: $(words)"; adb exec-out screencap -p > "$out/failed.png"; adb logcat -d -t 400 '*:W' > "$out/log.txt"; tail -80 "$out/log.txt"; exit 1; }
+fail() { echo "FAILED: $1"; echo "On the screen: $(words)"; adb exec-out screencap -p > "$out/failed.png"; adb logcat -d > "$out/log.txt"; grep -E 'grindquest|AndroidRuntime' "$out/log.txt" | tail -60; exit 1; }
 shot() { adb exec-out screencap -p > "$out/$1.png"; echo "$1: $(words)"; }
 screen() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
 words() { screen | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | paste -sd'|'; }
+# Not a pipe: grep leaving early would make the whole line count as failed.
+has() { grep -qE "$1" <<< "$(screen)"; }
 # Taps the middle of the first thing whose text or description matches.
 tap() {
   local box; box="$(screen | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
   [ -n "$box" ] || fail "nothing on screen says $1"
   set -- $box; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 2
 }
-see() { for _ in 1 2 3 4 5 6 7 8; do screen | grep -qE "$1" && return 0; sleep 2; done; fail "the screen never showed $1"; }
+see() { for _ in 1 2 3 4 5 6 7 8; do has "$1" && return 0; sleep 2; done; fail "the screen never showed $1"; }
 
 sdkmanager --install emulator "$image" < /dev/null > sdk.log 2>&1 || { tail -20 sdk.log; exit 1; }
 echo no | avdmanager create avd -n test -k "$image" -d "$device" --force > /dev/null || exit 1
@@ -31,7 +33,9 @@ for _ in $(seq 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | 
 adb root > /dev/null; sleep 4; adb wait-for-device
 adb shell settings put global auto_time 0
 adb shell date 122414322026.00 > /dev/null
+adb shell svc power stayon true
 adb shell input keyevent 82
+[ "$kind" = watch ] && sleep 40 # A watch goes on starting for a while after it says it has, and then opens its watch face.
 adb logcat -c
 
 adb install "$apk" || fail "the app didn't install"
@@ -40,7 +44,7 @@ sleep 8
 
 if [ "$kind" = phone ]; then
   shot 1-first-start
-  screen | grep -q 'permission_allow_button' && tap "Allow"
+  has 'permission_allow_button' && tap 'Allow"'
   see 'Thursday'
   shot 2-home
   adb shell cmd statusbar expand-notifications; sleep 2; shot 3-reminder

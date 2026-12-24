@@ -15,7 +15,12 @@ $picture = New-Object Drawing.Bitmap $bounds.Width, $bounds.Height
 [Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Location, [Drawing.Point]::Empty, $bounds.Size)
 $picture.Save((Join-Path $PWD 'shots\pc.png'))
 if ($app.HasExited) { throw 'The app closed by itself' }
-if (-not (Get-Process grindquest | Where-Object MainWindowTitle -eq 'grindquest')) { throw 'The window never opened' }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$titles = [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
+Write-Host "Windows on the screen: $($titles -join ' | ')"
+Get-Process grindquest | Format-Table Id, MainWindowTitle, Path | Out-String | Write-Host
+if ($titles -notcontains 'grindquest') { throw 'The window never opened' }
+if ($titles -notcontains 'grindquest reminder') { Write-Host 'No reminder is showing right now, which is right outside waking hours.' }
 if (-not (Test-Path "$env:GRINDQUEST_HOME\journal.jsonl")) { throw 'No reminder was shown and nothing was saved' }
 $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').grindquest
 if ($run -ne "`"$exe`" --tray") { throw "Starts with Windows as: $run" }
