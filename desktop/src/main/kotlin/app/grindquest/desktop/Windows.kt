@@ -18,8 +18,10 @@ object Windows {
     fun setAutostart(on: Boolean) {
         if (!canAutostart) return
         quietly {
-            if (on) Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, RUN, NAME, "\"$program\" $TRAY_ONLY")
-            else if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN, NAME)) {
+            if (on) {
+                Advapi32Util.registryCreateKey(WinReg.HKEY_CURRENT_USER, RUN) // A new Windows account has none. Does nothing when it's there.
+                Advapi32Util.registrySetStringValue(WinReg.HKEY_CURRENT_USER, RUN, NAME, "\"$program\" $TRAY_ONLY")
+            } else if (Advapi32Util.registryValueExists(WinReg.HKEY_CURRENT_USER, RUN, NAME)) {
                 Advapi32Util.registryDeleteValue(WinReg.HKEY_CURRENT_USER, RUN, NAME)
             }
         }
