@@ -1,6 +1,7 @@
 package app.grindquest.desktop
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.window.application
 import app.grindquest.core.Look
@@ -26,6 +27,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.awaitCancellation
 
 /** On a real Windows desktop: someone is typing, the reminder appears, and typing goes on. */
 class FocusTest {
@@ -49,6 +51,8 @@ class FocusTest {
         var drunk = 0
         thread(isDaemon = true) {
             application(exitProcessOnExit = false) {
+                // Without this the application ends as soon as the first reminder closes.
+                LaunchedEffect(Unit) { awaitCancellation() }
                 CompositionLocalProvider(LocalFonts provides BundledFonts) {
                     look.value?.let { ReminderWindow(it, today, { drunk++; look.value = null }, { look.value = null }) }
                 }
