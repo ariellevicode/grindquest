@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -27,7 +28,7 @@ java {
 
 tasks.test {
     useJUnitPlatform()
-    testLogging { events("passed", "failed", "skipped"); showStandardStreams = true }
+    testLogging { events("passed", "failed", "skipped"); showStandardStreams = true; exceptionFormat = TestExceptionFormat.FULL }
 }
 
 compose.desktop.application {

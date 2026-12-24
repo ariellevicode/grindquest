@@ -8,6 +8,10 @@ import app.grindquest.core.MemoryJournal
 import app.grindquest.core.Quest
 import app.grindquest.ui.BundledFonts
 import app.grindquest.ui.LocalFonts
+import com.sun.jna.Native
+import com.sun.jna.platform.win32.User32
+import java.awt.GraphicsEnvironment
+import java.awt.MouseInfo
 import java.awt.Robot
 import java.awt.Window
 import java.awt.event.InputEvent
@@ -33,7 +37,10 @@ class FocusTest {
         SwingUtilities.invokeAndWait {
             JFrame("typing here").apply { add(field); pack(); setLocation(100, 100); isVisible = true; toFront() }
         }
+        waitFor("the typing window is on the screen") { field.isShowing }
+        robot.waitForIdle()
         click(on(field).let { it.first + 40 to it.second + 10 })
+        waitFor("a click gives the typing window the keyboard") { field.isFocusOwner }
         type(KeyEvent.VK_A)
         waitFor("the typing window has the keyboard") { field.text == "a" }
 
@@ -74,8 +81,16 @@ class FocusTest {
         robot.mousePress(InputEvent.BUTTON1_DOWN_MASK)
         robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
     }
+    /** What the desktop looked like when a wait failed, since nobody is watching it. */
+    private fun scene(): String {
+        val title = CharArray(200)
+        User32.INSTANCE.GetWindowText(User32.INSTANCE.GetForegroundWindow(), title, title.size)
+        val windows = Window.getWindows().joinToString { "${it.javaClass.simpleName} visible=${it.isVisible} focused=${it.isFocused} ${it.bounds}" }
+        val screen = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+        return "In front: '${Native.toString(title)}', windows: $windows, mouse: ${MouseInfo.getPointerInfo()?.location}, screen: $screen"
+    }
     private fun waitFor(what: String, done: () -> Boolean) {
         val until = System.currentTimeMillis() + 15_000
-        while (!done()) { check(System.currentTimeMillis() < until) { "Waited in vain: $what" }; Thread.sleep(50) }
+        while (!done()) { check(System.currentTimeMillis() < until) { "Waited in vain: $what. ${scene()}" }; Thread.sleep(50) }
     }
 }
