@@ -6,10 +6,13 @@ kind="$1"; apk="$2"; out="shots/$kind"; mkdir -p "$out"
 sdk="$ANDROID_HOME"; bin="$sdk/cmdline-tools/latest/bin"; export PATH="$bin:$sdk/platform-tools:$sdk/emulator:$PATH"
 if [ "$kind" = watch ]; then image="system-images;android-34;android-wear;x86_64"; device=wearos_large_round
 else image="system-images;android-35;google_apis;x86_64"; device=pixel_5; fi
+# The two tools disagree about where emulators live unless told.
+export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
 
-fail() { echo "FAILED: $1"; adb exec-out screencap -p > "$out/failed.png"; adb logcat -d -t 400 '*:W' > "$out/log.txt"; tail -80 "$out/log.txt"; exit 1; }
-shot() { adb exec-out screencap -p > "$out/$1.png"; }
+fail() { echo "FAILED: $1"; echo "On the screen: $(words)"; adb exec-out screencap -p > "$out/failed.png"; adb logcat -d -t 400 '*:W' > "$out/log.txt"; tail -80 "$out/log.txt"; exit 1; }
+shot() { adb exec-out screencap -p > "$out/$1.png"; echo "$1: $(words)"; }
 screen() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+words() { screen | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | paste -sd'|'; }
 # Taps the middle of the first thing whose text or description matches.
 tap() {
   local box; box="$(screen | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
@@ -21,6 +24,8 @@ see() { for _ in 1 2 3 4 5 6 7 8; do screen | grep -qE "$1" && return 0; sleep 2
 sdkmanager --install emulator "$image" < /dev/null > sdk.log 2>&1 || { tail -20 sdk.log; exit 1; }
 echo no | avdmanager create avd -n test -k "$image" -d "$device" --force > /dev/null || exit 1
 emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+emulator=$!
+sleep 5; kill -0 $emulator 2>/dev/null || { tail -30 emulator.log; exit 1; }
 timeout 300 adb wait-for-device || { tail -30 emulator.log; exit 1; }
 for _ in $(seq 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 adb root > /dev/null; sleep 4; adb wait-for-device
