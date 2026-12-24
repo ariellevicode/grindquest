@@ -74,7 +74,8 @@ private fun run(home: Home, quest: Quest, startHidden: Boolean) = application(ex
             Item("Open grindquest") { shown = true; front++ }
             Item("Log ${today.water.glassMl} ml") { quest.drink() }
             Menu("Look") {
-                Look.entries.forEach { look -> RadioButtonItem(look.title, selected = look == today.look) { quest.setLook(look) } }
+                // Ticks, because a tray menu in Windows has no round option marks.
+                Look.entries.forEach { look -> CheckboxItem(look.title, checked = look == today.look) { quest.setLook(look) } }
             }
             Separator()
             Item("Quit", onClick = ::exitApplication)
