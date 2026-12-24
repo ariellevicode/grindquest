@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/red</item>
+    </style>
+    <style name="Plain" parent="android:Theme.Material.Light" />
+    <color name="red">#E23A34</color>
+</resources>
