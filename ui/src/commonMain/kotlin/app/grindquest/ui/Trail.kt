@@ -1,0 +1,572 @@
+package app.grindquest.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.grindquest.core.Look
+import app.grindquest.core.SleepState
+import app.grindquest.core.SupplementState
+import app.grindquest.core.Text
+import app.grindquest.core.Today
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/** Daylight pixel art. Everything logged moves the hiker up today's mountain. */
+internal object TrailTheme : Theme {
+    private val Ink = Color(0xFF1C2333)
+    private val White = Color.White
+    private val Muted = Color(0xFF566077)
+    private val Red = Color(0xFFE23A34)
+    private val RedLight = Color(0xFFFF8178)
+    private val RedDark = Color(0xFFA81F22)
+    private val RedText = Color(0xFFB3221F)
+    private val Track = Color(0xFFDFE5EA)
+    private val Line = Color(0xFFCDD4DC)
+    private val Grass = Color(0xFF3B8C55)
+    private val DeepGrass = Color(0xFF2F7548)
+    private val Shade = Color(0xFFC3CBD6)
+    private val NavOff = Color(0xFFC5CCD9)
+
+    override val ground = Grass
+    override val accent = Red
+    override val darkBars = false
+    override val reminderWidth = 376
+    override val reminderHeight = 190
+
+    private val Family = staticCompositionLocalOf<FontFamily> { error("Trail font not loaded") }
+
+    @Composable
+    private fun Fonts(content: @Composable () -> Unit) {
+        val font = family("jersey15" to FontWeight.Normal)
+        CompositionLocalProvider(Family provides font, content = content)
+    }
+
+    @Composable
+    private fun t(size: Number, color: Color = Ink) = type(Family.current, size, 400, color)
+
+    // The building blocks: a panel with stepped corners, a button with a lower edge, bars and pips
+
+    private fun DrawScope.box(fill: Color, border: Color = Ink, x: Float = 0f, y: Float = 0f, w: Float = size.width, h: Float = size.height) {
+        val p = 4.dp.toPx().roundToInt().toFloat()
+        drawRect(border, Offset(x + p, y), Size(w - 2 * p, h))
+        drawRect(border, Offset(x, y + p), Size(w, h - 2 * p))
+        drawRect(fill, Offset(x + p, y + p), Size(w - 2 * p, h - 2 * p))
+    }
+
+    private fun Modifier.panel(fill: Color = White, border: Color = Ink) = drawBehind { box(fill, border) }
+
+    @Composable
+    private fun Push(
+        text: String, modifier: Modifier, size: Number = 26, fill: Color = Red, ink: Color = White, edge: Color = RedDark, border: Color = Ink, onClick: () -> Unit,
+    ) {
+        val (source, pressed) = rememberPress()
+        Box(
+            modifier.drawBehind {
+                box(fill, border)
+                val p = 4.dp.toPx()
+                if (!pressed) drawRect(edge, Offset(p, this.size.height - p - 5.dp.toPx()), Size(this.size.width - 2 * p, 5.dp.toPx()))
+            }.pressable(source, onClick).padding(bottom = if (pressed) 0.dp else 5.dp, top = if (pressed) 3.dp else 0.dp),
+            contentAlignment = Alignment.Center,
+        ) { BasicText(text, style = t(size, ink), maxLines = 1, softWrap = false) }
+    }
+
+    @Composable
+    private fun Quiet(text: String, modifier: Modifier, size: Number = 24, onClick: () -> Unit) = Push(text, modifier, size, White, Ink, Shade, Ink, onClick)
+
+    @Composable
+    private fun Meter(fraction: Float, modifier: Modifier) = Box(
+        modifier.drawBehind {
+            val b = 3.dp.toPx()
+            val on = ((size.width - 2 * b) * fraction).roundToInt().toFloat()
+            drawRect(Ink)
+            drawRect(Track, Offset(b, b), Size(size.width - 2 * b, size.height - 2 * b))
+            drawRect(Red, Offset(b, b), Size(on, size.height - 2 * b))
+            drawRect(RedLight, Offset(b, b), Size(on, b))
+        },
+    )
+
+    /** One pip a glass, filled one by one. A part of a glass fills a part of its pip. */
+    @Composable
+    private fun Pips(count: Int, fraction: Float, modifier: Modifier) {
+        val n = count.coerceIn(1, 24)
+        val on = moving(fraction * n, tween(240, easing = LinearEasing))
+        Box(modifier.drawBehind {
+            val gap = 3.5.dp.toPx()
+            val w = (size.width + gap) / n - gap
+            repeat(n) { i ->
+                val x = i * (w + gap)
+                drawRect(Track, Offset(x, 0f), Size(w, size.height))
+                val part = w * (on - i).coerceIn(0f, 1f)
+                if (part > 0.5f) {
+                    drawRect(Red, Offset(x, 0f), Size(part, size.height))
+                    drawRect(RedLight, Offset(x, 0f), Size(part, 3.dp.toPx()))
+                }
+            }
+        })
+    }
+
+    @Composable
+    private fun Picture(image: ImageBitmap, unit: Dp, modifier: Modifier = Modifier) =
+        Box(modifier.size(unit * image.width, unit * image.height).drawBehind { pixels(image, 0, 0, unit.toPx().roundToInt().coerceAtLeast(1)) })
+
+    @Composable
+    private fun Flask(fraction: Float, unit: Dp, modifier: Modifier = Modifier, dark: Boolean = false) {
+        val level = if (fraction >= 1f) 10 else (fraction * 10).toInt()
+        Picture(remember(level, dark) { Art.flask(level, dark) }, unit, modifier)
+    }
+
+    private fun icon(dose: SupplementState) = if (dose.id == "creatine") Art.tub else Art.capsule
+
+    @Composable
+    private fun Divide() = Box(Modifier.fillMaxWidth().height(2.dp).background(Line))
+
+    @Composable
+    private fun Undo(modifier: Modifier, onClick: () -> Unit) = Box(modifier.press("Undo the last drink", onClick = onClick), contentAlignment = Alignment.Center) {
+        BasicText("Undo", style = t(22, RedText).copy(textDecoration = TextDecoration.Underline))
+    }
+
+    private fun tabName(tab: Tab) = when (tab) {
+        Tab.Home -> Look.Trail.home
+        Tab.Sleep -> "Sleep"
+        Tab.Settings -> "Settings"
+    }
+
+    /** Today's mountain, with the hiker walking to wherever the day has got to. */
+    @Composable
+    private fun Scene(percent: Int, modifier: Modifier) = BoxWithConstraints(modifier.clipToBounds()) {
+        val density = LocalDensity.current
+        val px = with(density) { 4.dp.toPx() }.roundToInt().coerceAtLeast(1)
+        val wide = with(density) { maxWidth.toPx() }
+        val cells = ceil(wide / px).toInt().let { it + it % 2 }.coerceIn(90, 400)
+        val hill = remember(cells) { Mountain(cells) }
+        val still = LocalStill.current
+        val place = remember { Animatable(percent / 100f) }
+        LaunchedEffect(percent) {
+            val to = percent / 100f
+            if (still) place.snapTo(to)
+            else place.animateTo(to, tween((abs(to - place.value) * 6000).toInt().coerceIn(200, 1200), easing = LinearEasing))
+        }
+        Box(Modifier.fillMaxSize().drawBehind {
+            val left = ((size.width - cells * px) / 2).roundToInt()
+            pixels(hill.picture, left, 0, px)
+            val now = place.value
+            hill.trail.forEach { (x, y, q) -> if (q < now) drawRect(PALETTE.getValue('r'), Offset((left + x * px).toFloat(), (y * px).toFloat()), Size(px.toFloat(), px.toFloat())) }
+            val (hx, hy) = hill.at(now.toDouble())
+            val pose = if (place.isRunning) intArrayOf(1, 0, 2, 0)[(now * 160).toInt() % 4] else 0
+            pixels(Art.hiker[pose], left + (hx.roundToInt() - 7) * px, (hy.roundToInt() - 16) * px, px)
+        })
+    }
+
+    // Phone
+
+    @Composable
+    override fun Phone(state: AppState, actions: Actions, onTab: (Tab) -> Unit, bars: Bars) = Fonts {
+        val today = state.today
+        Column(Modifier.fillMaxSize().background(Grass)) {
+            Box(Modifier.weight(1f)) {
+                when (state.tab) {
+                    Tab.Home -> Home(state, actions, bars.top)
+                    Tab.Sleep -> Tall {
+                        Box(Modifier.fillMaxWidth()) {
+                            NightScene(Modifier.fillMaxWidth().height(224.dp))
+                            Put("Sleep", 16.dp, bars.top + 38.dp, t(32, White))
+                            Put(today.dateShort, 16.dp, bars.top + 38.dp, t(22, White), Side.End)
+                            Column(Modifier.padding(top = 212.dp, start = 8.dp, end = 8.dp, bottom = 8.dp)) { SleepPanels(state) }
+                        }
+                    }
+                    Tab.Settings -> Column {
+                        Box(Modifier.fillMaxWidth().background(DeepGrass).padding(top = bars.top).height(52.dp)) {
+                            Put(if (today.needsSetup) "Set your goals" else "Settings", 16.dp, 37.dp, t(32, White))
+                            Put(today.dateText, 16.dp, 37.dp, t(22, White), Side.End)
+                        }
+                        Page(8.dp, 8.dp) { SettingsRows(Parts, state, actions) }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 5.dp).padding(bottom = bars.bottom).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Tab.entries.forEach { tab -> NavTab(tab, tab == state.tab, Modifier.weight(1f), White, Ink, NavOff) { onTab(tab) } }
+            }
+        }
+    }
+
+    @Composable
+    private fun NavTab(tab: Tab, on: Boolean, modifier: Modifier, fill: Color, ink: Color, off: Color, onClick: () -> Unit) =
+        Box(modifier.height(52.dp).tab(on, onClick).padding(4.dp).let { if (on) it.panel(fill, fill) else it }, contentAlignment = Alignment.Center) {
+            BasicText(tabName(tab), style = t(24, if (on) ink else off))
+        }
+
+    @Composable
+    private fun Home(state: AppState, actions: Actions, top: Dp) = Tall { room ->
+        val today = state.today
+        val deep = today.sleep.stages != null
+        val habits = 114.dp + 72.dp + (if (deep) 76 else 62).dp + 54.dp * today.supplements.size + 12.dp
+        val week = 104.dp
+        val scene = (room - habits - week - 20.dp).coerceIn(272.dp, 296.dp)
+        Box(Modifier.fillMaxWidth()) {
+            Scene(today.percent, Modifier.fillMaxWidth().height(scene + 28.dp))
+            Put(today.weekday, 16.dp, top + 38.dp, t(32))
+            Put(today.dateShort, 16.dp, top + 38.dp, t(22), Side.End)
+            Meter(today.percent / 100f, Modifier.offset(16.dp, top + 48.dp).size(148.dp, 16.dp))
+            Put(if (today.percent >= 100) "Summit reached" else "${today.percent}% climbed", 16.dp, top + 88.dp, t(21))
+            Column(Modifier.padding(top = scene, start = 8.dp, end = 8.dp)) {
+                Column(Modifier.fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    WaterRow(today, actions, narrow = true)
+                    Divide()
+                    StepsRow(state)
+                    Divide()
+                    SleepRow(state)
+                    today.supplements.forEach { Divide(); DoseRow(it, actions) }
+                }
+                Spacer(Modifier.height(8.dp))
+                WeekPanel(today, Modifier.fillMaxWidth().height(week))
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+
+    @Composable
+    private fun WaterRow(today: Today, actions: Actions, narrow: Boolean) {
+        val water = today.water
+        Box(Modifier.fillMaxWidth().height(112.dp)) {
+            Flask(water.fraction, 4.dp, Modifier.offset(0.dp, 8.dp))
+            Put("Water", 60.dp, 28.dp, t(24))
+            Row(Modifier.offset(60.dp, 24.dp)) {
+                BasicText(water.amount, Modifier.alignByBaseline(), t(44), softWrap = false)
+                BasicText("of ${water.goal} L", Modifier.padding(start = 10.dp).alignByBaseline(), t(24, Muted), softWrap = false)
+            }
+            Push(water.add, Modifier.align(Alignment.TopEnd).offset(y = 6.dp).size(if (narrow) 114.dp else 124.dp, 52.dp), 28, onClick = actions.drink)
+            Pips(water.glassesGoal, water.fraction, Modifier.fillMaxWidth().offset(y = 70.dp).height(14.dp))
+            Put(water.note, 0.dp, 104.dp, t(21, Muted))
+            if (water.canUndo) Undo(Modifier.align(Alignment.BottomEnd).offset(y = 8.dp).size(64.dp, 44.dp), actions.undo)
+        }
+    }
+
+    @Composable
+    private fun StepsRow(state: AppState) {
+        val steps = state.today.steps
+        Box(Modifier.fillMaxWidth().height(70.dp)) {
+            Picture(Art.steps, 4.dp, Modifier.offset(0.dp, 10.dp))
+            Figure(steps.total?.let(Text::number), if (steps.total == null) state.stepsHint else "of ${Text.number(steps.goal)} steps", 38.dp)
+            Meter(steps.fraction, Modifier.offset(y = 47.dp).padding(start = 60.dp).fillMaxWidth().height(14.dp))
+        }
+    }
+
+    @Composable
+    private fun SleepRow(state: AppState) {
+        val sleep = state.today.sleep
+        Box(Modifier.fillMaxWidth().height(if (sleep.stages != null) 74.dp else 60.dp)) {
+            Picture(Art.sleep, 4.dp, Modifier.offset(0.dp, if (sleep.stages != null) 12.dp else 8.dp))
+            Figure(sleep.night?.let { Text.hours(it.asleepMin) }, if (sleep.night == null) state.sleepHint else "of ${Text.hours(sleep.goalMin)} asleep", 38.dp)
+            sleep.stages?.let { Put(it, 60.dp, 63.dp, t(21)) }
+        }
+    }
+
+    @Composable
+    private fun Figure(number: String?, note: String, y: Dp) = Row(Modifier.offset(60.dp, y - 32.dp)) {
+        BasicText(number ?: "–", Modifier.alignByBaseline(), t(38), softWrap = false)
+        BasicText(note, Modifier.padding(start = 10.dp).alignByBaseline(), t(23, Muted), softWrap = false, maxLines = 1)
+    }
+
+    @Composable
+    private fun DoseRow(dose: SupplementState, actions: Actions) =
+        Box(Modifier.fillMaxWidth().height(52.dp).check(dose.taken, dose.name) { actions.toggle(dose.id) }) {
+            Picture(icon(dose), 4.dp, Modifier.offset(0.dp, 6.dp))
+            Put(dose.name, 60.dp, 34.dp, t(26), room = 130.dp)
+            Put(dose.note, 36.dp, 33.dp, t(21, Muted), Side.End)
+            if (dose.taken) Picture(Art.tick, 3.dp, Modifier.align(Alignment.CenterEnd))
+            else Box(Modifier.align(Alignment.CenterEnd).size(28.dp).panel(White, Muted))
+        }
+
+    @Composable
+    private fun WeekPanel(today: Today, modifier: Modifier) = Row(modifier.panel().padding(horizontal = 8.dp)) {
+        today.week.forEach { day ->
+            Column(Modifier.weight(1f).padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val raised = (day.percent ?: 0) >= 100
+                Picture(if (raised) Art.flagDone else Art.flagGrey, 4.dp)
+                BasicText(day.label, Modifier.padding(top = 4.dp), t(21, if (day.isToday) RedText else Ink), maxLines = 1)
+                BasicText(day.percent?.let { "$it%" } ?: "–", style = t(20, if (day.isToday) RedText else Muted), maxLines = 1)
+            }
+        }
+    }
+
+    @Composable
+    private fun NightScene(modifier: Modifier) = BoxWithConstraints(modifier.clipToBounds()) {
+        val density = LocalDensity.current
+        val px = with(density) { 4.dp.toPx() }.roundToInt().coerceAtLeast(1)
+        val cells = ceil(with(density) { maxWidth.toPx() } / px).toInt().coerceIn(60, 400)
+        val art = remember(cells) { nightCamp(cells) }
+        Box(Modifier.fillMaxSize().drawBehind { pixels(art, 0, 0, px) })
+    }
+
+    @Composable
+    private fun SleepPanels(state: AppState) {
+        LastNight(state, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        Nights(state.today.sleep, Modifier.fillMaxWidth())
+    }
+
+    @Composable
+    private fun LastNight(state: AppState, modifier: Modifier) {
+        val sleep = state.today.sleep
+        val night = sleep.night
+        Column(modifier.panel().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Row {
+                BasicText(night?.let { Text.hours(it.asleepMin) } ?: "–", Modifier.alignByBaseline(), t(44))
+                BasicText(if (night == null) state.sleepHint else "asleep, ${sleep.note}", Modifier.padding(start = 10.dp).alignByBaseline(), t(22, Muted), maxLines = 1)
+            }
+            if (night?.deepMin != null) {
+                val all = (night.asleepMin + (night.awakeMin ?: 0)).coerceAtLeast(1)
+                listOf("Deep" to night.deepMin, "REM" to night.remMin, "Light" to night.lightMin, "Awake" to night.awakeMin).forEach { (name, min) ->
+                    Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(name, Modifier.width(64.dp), t(22))
+                        Pips(20, (min ?: 0) / all.toFloat(), Modifier.weight(1f).height(12.dp))
+                        BasicText(Text.hours(min ?: 0), Modifier.width(56.dp), t(22).copy(textAlign = TextAlign.End))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Nights(sleep: SleepState, modifier: Modifier) = Column(modifier.panel().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BasicText("Last 7 nights", Modifier.weight(1f), t(24))
+            BasicText(sleep.average?.let { "average ${Text.hours(it)}" } ?: "fills up in time", style = t(21, Muted))
+        }
+        Spacer(Modifier.height(8.dp))
+        NightBars(sleep, 88.dp, PALETTE.getValue('2'), Red, Ink, t(20, Muted), barWidth = 0.55f, step = 4.dp)
+        BasicText(sleep.tip, Modifier.padding(top = 8.dp), t(21))
+    }
+
+    // PC
+
+    @Composable
+    override fun Pc(state: AppState, actions: Actions, onTab: (Tab) -> Unit) = Fonts {
+        val today = state.today
+        Box(Modifier.fillMaxSize().background(Grass)) {
+            when (state.tab) {
+                Tab.Home -> PcHome(state, actions)
+                Tab.Sleep -> {
+                    NightScene(Modifier.fillMaxWidth().height(224.dp))
+                    Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 212.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LastNight(state, Modifier.weight(1f))
+                        Nights(today.sleep, Modifier.weight(1f))
+                    }
+                }
+                Tab.Settings -> Column {
+                    Spacer(Modifier.fillMaxWidth().height(60.dp).background(DeepGrass))
+                    Row(Modifier.weight(1f)) {
+                        Box(Modifier.weight(0.82f)) { Page(12.dp) { SettingsRows(Parts, state, actions, second = false) } }
+                        Box(Modifier.weight(1f)) { Page(12.dp) { SettingsRows(Parts, state, actions, first = false) } }
+                    }
+                }
+            }
+            val ink = if (state.tab == Tab.Home) Ink else White
+            Put("${today.weekday} ${today.dateText}", 20.dp, 38.dp, t(30, ink))
+            Row(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 12.dp)) {
+                Tab.entries.forEach { tab -> NavTab(tab, tab == state.tab, Modifier.width(100.dp), White, Ink, ink) { onTab(tab) } }
+            }
+        }
+    }
+
+    @Composable
+    private fun PcHome(state: AppState, actions: Actions) = BoxWithConstraints(Modifier.fillMaxSize()) {
+        val today = state.today
+        val density = LocalDensity.current
+        val px = with(density) { 4.dp.toPx() }.roundToInt().coerceAtLeast(1)
+        val cells = ceil(with(density) { maxWidth.toPx() } / px).toInt().coerceIn(100, 1000)
+        val scene = remember(cells) { WeekScene(cells) }
+        val unit = with(density) { px.toDp() }
+        val index = today.week.indexOfFirst { it.isToday }.coerceAtLeast(0)
+        val here = scene.flagAt(index) + 6
+
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().height(unit * WeekScene.HEIGHT).drawBehind {
+                pixels(scene.picture, 0, 0, px)
+                for (x in 0..minOf(here, cells - 1)) drawRect(Red, Offset((x * px).toFloat(), (scene.ground(x) * px).toFloat()), Size(px.toFloat(), 2f * px))
+                today.week.forEachIndexed { i, day ->
+                    val x = scene.flagAt(i)
+                    if (!day.isToday) pixels(if ((day.percent ?: 0) >= 100) Art.flagDone else Art.flagAhead, x * px, (scene.ground(x) - 8) * px, px)
+                }
+                pixels(Art.hiker[0], (here - 6) * px, (scene.ground(here) - 17) * px, px)
+            }) {
+                Put(if (today.percent >= 100) "Today's summit reached" else "${today.percent}% of today climbed", 20.dp, 64.dp, t(23))
+                today.week.forEachIndexed { i, day ->
+                    val x = unit * (scene.flagAt(i) + 3)
+                    val y = unit * (scene.ground(scene.flagAt(i)) + 4)
+                    Box(Modifier.offset(x - 34.dp, y).size(68.dp, 50.dp).panel(DeepGrass, DeepGrass)) {
+                        Put(day.label, 34.dp, 22.dp, t(24, White), Side.Mid)
+                        Put(day.percent?.let { "$it%" } ?: "–", 34.dp, 42.dp, t(21, White), Side.Mid)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight().panel().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+                    WaterRow(today, actions, narrow = false)
+                    Divide()
+                    StepsRow(state)
+                    if (today.supplements.isEmpty()) Divide() else today.supplements.take(1).forEach { Divide(); DoseRow(it, actions) }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Column(Modifier.fillMaxWidth().weight(1f).panel().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+                        SleepRow(state)
+                        val rest = today.supplements.drop(1).take(3)
+                        if (rest.isEmpty()) {
+                            NightBars(today.sleep, 84.dp, PALETTE.getValue('2'), Red, Ink, t(20, Muted), barWidth = 0.5f, step = 4.dp)
+                            BasicText(today.sleep.tip, style = t(21), maxLines = 1)
+                        } else rest.forEach { Divide(); DoseRow(it, actions) }
+                    }
+                }
+            }
+        }
+    }
+
+    // Watch
+
+    @Composable
+    override fun Watch(today: Today, actions: Actions) = Fonts {
+        val water = today.water
+        Box(Modifier.size(260.dp).background(Color.Black)) {
+            Put(water.next?.let(Text::clock) ?: "done", 130.dp, 36.dp, t(24, White), Side.Mid)
+            Flask(water.fraction, 9.dp, Modifier.offset(38.dp, 52.dp), dark = true)
+            Put(water.amount, 154.dp, 108.dp, t(72, White), room = 88.dp)
+            Put("of ${water.goal} L", 156.dp, 138.dp, t(26, NavOff))
+            Push(water.add, Modifier.offset(46.dp, 164.dp).size(168.dp, 62.dp), 36, border = White, onClick = actions.drink)
+        }
+    }
+
+    @Composable
+    override fun WatchMore(today: Today, actions: Actions) = Fonts {
+        Box(Modifier.size(260.dp).background(Color.Black)) {
+            WatchPage({
+                Put(today.steps.total?.let(Text::number) ?: "–", 140.dp, 84.dp, t(44, White), Side.End, 92.dp)
+                Put("steps", 140.dp, 110.dp, t(24, NavOff), Side.End)
+                Box(Modifier.offset(128.dp, 52.dp).size(4.dp, 60.dp).background(Red))
+                Put(today.sleep.night?.let { Text.hours(it.asleepMin) } ?: "–", 142.dp, 84.dp, t(44, White), room = 92.dp)
+                Put("asleep", 142.dp, 110.dp, t(24, NavOff))
+            }) {
+                today.supplements.forEach { dose ->
+                    Box(
+                        Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, bottom = 6.dp).height(68.dp).panel(White, if (dose.taken) White else NavOff)
+                            .check(dose.taken, dose.name) { actions.toggle(dose.id) },
+                    ) {
+                        Picture(icon(dose), 4.dp, Modifier.offset(10.dp, 14.dp))
+                        Put(dose.name, 66.dp, 31.dp, t(28), room = 104.dp)
+                        Put(if (dose.taken) dose.note else "tap when taken", 66.dp, 54.dp, t(22, Muted), room = 134.dp)
+                        if (dose.taken) Picture(Art.tick, 3.dp, Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 12.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    // PC reminder
+
+    @Composable
+    override fun Reminder(today: Today, drank: () -> Unit, later: () -> Unit) = Fonts {
+        val water = today.water
+        Box(Modifier.size(376.dp, 190.dp).drawBehind { box(Ink, Ink, 4.dp.toPx(), 6.dp.toPx(), 372.dp.toPx(), 184.dp.toPx()) }) {
+            Box(Modifier.size(372.dp, 184.dp).panel()) {
+                Box(Modifier.offset(16.dp, 16.dp).size(84.dp, 96.dp).panel(PALETTE.getValue('T'))) {
+                    Box(Modifier.offset(4.dp, 76.dp).size(76.dp, 16.dp).background(PALETTE.getValue('g')))
+                    Box(Modifier.offset(4.dp, 4.dp).size(76.dp, 88.dp).clipToBounds()) { Picture(Art.hiker[0], 5.dp, Modifier.offset(3.dp, 6.dp).size(70.dp, 82.dp)) }
+                }
+                Put("Time for ${water.glassMl} ml", 116.dp, 46.dp, t(31), room = 240.dp)
+                Put("You have had ${water.amount} of ${water.goal} L.", 116.dp, 72.dp, t(22, Muted), room = 240.dp)
+                Pips(water.glassesGoal, water.fraction, Modifier.offset(116.dp, 88.dp).size(240.dp, 14.dp))
+                Push("Drank it", Modifier.offset(16.dp, 122.dp).size(212.dp, 50.dp), 28, onClick = drank)
+                Quiet("In 15 min", Modifier.offset(236.dp, 122.dp).size(120.dp, 50.dp), onClick = later)
+            }
+        }
+    }
+
+    // Settings
+
+    private object Parts : Kit {
+        @Composable
+        override fun Group(title: String, content: @Composable () -> Unit) =
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp).panel().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                BasicText(title, Modifier.padding(bottom = 4.dp), t(30))
+                content()
+            }
+
+        @Composable
+        override fun Stepper(label: String, value: String, less: () -> Unit, more: () -> Unit) =
+            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(label, Modifier.weight(1f), t(24))
+                Quiet("−", Modifier.size(48.dp).semantics { contentDescription = "Less: $label" }, 28, less)
+                BasicText(value, Modifier.width(84.dp), t(28).copy(textAlign = TextAlign.Center), maxLines = 1)
+                Quiet("+", Modifier.size(48.dp).semantics { contentDescription = "More: $label" }, 28, more)
+            }
+
+        @Composable
+        override fun Switch(label: String, on: Boolean, set: (Boolean) -> Unit) =
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).check(on, label, set), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(label, Modifier.weight(1f), t(24))
+                BasicText(if (on) "On" else "Off", Modifier.padding(end = 10.dp), t(22, Muted))
+                Box(Modifier.size(36.dp).panel(), contentAlignment = Alignment.Center) { if (on) Picture(Art.tick, 2.5.dp) }
+            }
+
+        @Composable
+        override fun Row(label: String, note: String, button: String?, press: () -> Unit) =
+            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    BasicText(label, style = t(24))
+                    if (note.isNotEmpty()) BasicText(note, style = t(21, Muted))
+                }
+                if (button != null) Quiet(button, Modifier.size(104.dp, 48.dp), onClick = press)
+            }
+
+        @Composable
+        override fun Input(hint: String, button: String, submit: (String) -> Unit) =
+            TextInput(hint, t(24), Muted, Modifier.panel(), submit) { Quiet(button, Modifier.size(104.dp, 48.dp), onClick = it) }
+
+        @Composable
+        override fun Note(text: String) = BasicText(text, Modifier.padding(top = 6.dp), t(21, Muted))
+
+        @Composable
+        override fun Looks(state: AppState, pick: (Look) -> Unit) =
+            LookList(state, pick, t(28), t(21, Muted)) { on, content -> Box(Modifier.panel(White, if (on) Red else Ink).padding(4.dp)) { content() } }
+    }
+}
