@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tile_name">Water</string>
+    <string name="tile_description">Log a glass with one tap</string>
+    <color name="red">#E23A34</color>
+    <style name="App" parent="android:Theme.DeviceDefault">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
