@@ -14,6 +14,7 @@ $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $picture = New-Object Drawing.Bitmap $bounds.Width, $bounds.Height
 [Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Location, [Drawing.Point]::Empty, $bounds.Size)
 $picture.Save((Join-Path $PWD 'shots\pc.png'))
+Get-Content "$env:GRINDQUEST_HOME\crash.txt" -ErrorAction SilentlyContinue | Write-Host
 if ($app.HasExited) { throw 'The app closed by itself' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $titles = [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
@@ -25,7 +26,6 @@ if ($titles -notcontains 'grindquest') {
         Where-Object { $_.Current.Name -like 'grindquest*' } |
         ForEach-Object { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { Write-Host "It says: $($_.Current.Name)" } }
     Get-ChildItem $env:GRINDQUEST_HOME -ErrorAction SilentlyContinue | Out-String | Write-Host
-    Get-Content "$env:GRINDQUEST_HOME\crash.txt" -ErrorAction SilentlyContinue | Write-Host
     Get-Content (Join-Path (Split-Path $exe) 'app\grindquest.cfg') | Write-Host
     throw 'The window never opened'
 }
