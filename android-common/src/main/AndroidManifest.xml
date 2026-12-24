@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Play services wakes the app through this when the other device changed something. -->
+        <service
+            android:name="app.grindquest.common.SyncService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/grindquest/records" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
