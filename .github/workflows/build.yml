@@ -64,6 +64,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: 'pictures-${{ matrix.kind }}', path: shots }
+      - name: Pictures as text
+        if: always()
+        run: bash tools/ci/print-pictures.sh shots/*/*.png
 
   windows:
     name: PC
@@ -96,3 +99,7 @@ jobs:
             shots
             desktop/build/reminders
             desktop/build/reports/tests
+      - name: Pictures as text
+        if: always()
+        shell: bash
+        run: bash tools/ci/print-pictures.sh shots/*.png desktop/build/reminders/*.png
