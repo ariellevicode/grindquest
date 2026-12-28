@@ -57,13 +57,12 @@ adb root > /dev/null; sleep 4; adb wait-for-device
 adb shell svc power stayon true
 adb shell input keyevent 82
 [ "$kind" = watch ] && sleep 40 # A watch goes on starting for a while after it says it has, and then opens its watch face.
-# The tests count on this day. While it still starts, the emulator can put its own time back, so look whether it stayed.
-for try in 1 2 3 4 5 6; do
-  adb shell settings put global auto_time 0; adb shell date 122414322026.00 > /dev/null; sleep 6
-  day="$(adb shell date +%m%d | tr -d '\r')"; [ "$day" = 1224 ] && break
-  echo "The clock went back to $day, setting it again ($try)."
-done
-[ "$day" = 1224 ] || fail "the clock didn't stay where it was set"
+# The tests count on an afternoon. Another date doesn't last, because the emulator puts its own back every now and then,
+# in the middle of a workout too. So the day is the real one, in a time zone where it is between two and three.
+ahead=$((14 - 10#$(date -u +%H))); [ $ahead -ge 0 ] && zone="Etc/GMT-$ahead" || zone="Etc/GMT+$((-ahead))"
+adb shell settings put global auto_time_zone 0; adb shell cmd alarm set-timezone "$zone" > /dev/null; sleep 2
+[ "$(adb shell date +%H | tr -d '\r')" = "$(TZ="$zone" date +%H)" ] || fail "the time zone didn't change to $zone"
+echo "It is $(adb shell date | tr -d '\r') there."
 adb logcat -c
 
 adb install "$apk" || fail "the app didn't install"
@@ -73,7 +72,7 @@ sleep 8
 if [ "$kind" = phone ]; then
   shot 1-first-start
   has 'permission_allow_button' && tap 'Allow"'
-  see 'Thursday'
+  see "$(adb shell date +%A | tr -d '\r')"
   shot 2-home
   adb shell cmd statusbar expand-notifications; sleep 2; shot 3-reminder
   see 'Time for 250 ml'
