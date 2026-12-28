@@ -77,7 +77,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - name: Test and build
-        run: ./gradlew.bat --stacktrace :desktop:test :desktop:packageMsi
+        run: ./gradlew.bat --stacktrace :ui:desktopTest :desktop:test :desktop:packageMsi
       - name: Rename
         shell: bash
         run: cp desktop/build/compose/binaries/main/msi/*.msi grindquest-pc.msi

@@ -12,7 +12,10 @@ import app.grindquest.core.Today
 interface Theme {
     val ground: Color
     val accent: Color
-    val darkBars: Boolean
+    /** True when the clock and the battery stand on something dark. */
+    fun darkTop(tab: Tab): Boolean
+    /** The same for the bar at the bottom. */
+    val darkBottom: Boolean
 
     @Composable fun Phone(state: AppState, actions: Actions, onTab: (Tab) -> Unit, bars: Bars)
 
@@ -21,6 +24,8 @@ interface Theme {
 
     /** The watch, on a square of 260 units that the caller scales to the screen. */
     @Composable fun Watch(today: Today, actions: Actions)
+
+    @Composable fun WatchGym(today: Today, actions: Actions)
 
     @Composable fun WatchMore(today: Today, actions: Actions)
 

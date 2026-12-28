@@ -68,7 +68,7 @@ internal val PALETTE: Map<Char, Color> = mapOf(
     'y' to 0xFFFFD666, 'Y' to 0xFFF0A93A, 'g' to 0xFF58B368, 'G' to 0xFF3B8C55, 'd' to 0xFF2A6A47, 'S' to 0xFF79CBEE,
     'T' to 0xFFA3DEF3, 'V' to 0xFFD0F0F5, 'c' to 0xFFFFFFFF, 'm' to 0xFF8B93A8, 'n' to 0xFF6B7389, 'N' to 0xFF565E75,
     'i' to 0xFFF4F8FB, 'I' to 0xFFCFDCE8, 'e' to 0xFFF0DCA4, 'E' to 0xFFD9BD78, '1' to 0xFF274B6D, '2' to 0xFF35638A,
-    '3' to 0xFF5B86A4, 'l' to 0xFFC9CED8,
+    '3' to 0xFF5B86A4, 'l' to 0xFFC9CED8, 'f' to 0xFFFF8C3A,
 ).mapValues { Color(it.value) }
 
 internal object Art {
@@ -111,6 +111,45 @@ internal object Art {
         ".........k.........", "........kwk........", ".......kwwlk.......", "......kwwwllk......", ".....kwwwwlllk.....", "....kwwwkkllllk....",
         "...kwwwkNNklllk....", "..kwwwkNNNNkllllk..", ".kwwwkNNNNNNkllllk.", "kwwwkNNNNNNNNkllllk", "kkkkkkkkkkkkkkkkkkk",
     )
+
+    /** The hiker sitting down, for a rest between sets. */
+    val sit by lazy {
+        Pixels.of(listOf(
+            "....kkkkkk....", "...khhhhhhk...", "..khhhhhhhhk..", "..khhhssssk...", "..khhsskssk...", "..khhsssssk...", "...krrrrrrk...", "..krrrrrrrk...",
+            "..krkbbbbk....", "...kbbbbbkkk..", "...kbbbbkssk..", "...kbbbbbkkkk.", "...ktttttttttk", "...kttttttkttk", "...kkkkkkkook.", ".........kkkk.",
+        ))
+    }
+    private val embers = listOf(".PkkkkkkP..", "PP.kPPk.PP.")
+    val fire by lazy {
+        listOf(
+            listOf(".....f.....", "....ff.....", "...fff.f...", "...fyff....", "..ffyyff...", "..fyyyyf...", "..fyywyf...", "...fyyf...."),
+            listOf("...........", ".....ff....", "..f..fff...", "....ffyf...", "...ffyyff..", "...fyyyyf..", "...fywyyf..", "....fyyf..."),
+        ).map { Pixels.of(it + embers) }
+    }
+
+    /** A loaded bar. The plates have the colours and sizes that they have in a gym. */
+    fun barbell(side: List<Double>): ImageBitmap {
+        val art = Pixels(80, 18)
+        art.rect(0, 8, 80, 2, 'n')
+        art.rect(0, 8, 80, 1, 'l')
+        for (x in listOf(21, 57)) art.rect(x, 6, 2, 6, 'n')
+        side.take(6).forEachIndexed { i, kg ->
+            val (tall, colour) = when (kg) {
+                25.0 -> 18 to 'r'
+                20.0 -> 16 to 'b'
+                15.0 -> 14 to 'y'
+                10.0 -> 12 to 'g'
+                5.0 -> 10 to 'w'
+                2.5 -> 8 to 'r'
+                else -> 6 to 'l'
+            }
+            for (x in listOf(17 - 3 * i, 59 + 3 * i)) {
+                art.rect(x, 9 - tall / 2, 4, tall, 'k')
+                art.rect(x + 1, 10 - tall / 2, 2, tall - 2, colour)
+            }
+        }
+        return art.picture()
+    }
 
     /** The flask in eleven levels, 0 to 10. [dark] is for black screens: a light outline, an unlit inside. */
     fun flask(level: Int, dark: Boolean = false): ImageBitmap {
@@ -272,4 +311,32 @@ internal fun nightCamp(w: Int): ImageBitmap {
     art.sprite(tent, 35, Art.tent)
     listOf(tent - 20, tent + 27, tent + 36, tent - 34, tent + 60).forEach { art.sprite(it, 34 + Math.floorMod(it, 3), Art.pine) }
     return art.picture()
+}
+
+/** Camp in the evening with the fire going, for the workout screens. The hiker and the flames are drawn over it. */
+internal class Camp(val w: Int, wide: Boolean) {
+    /** On a PC the camp is to the right, so the timer has the left side to itself. */
+    val middle = if (wide) w * 2 / 3 else w / 2
+    val picture: ImageBitmap
+
+    init {
+        val art = Pixels(w, HEIGHT)
+        art.rect(0, 0, w, 22, '1')
+        art.rect(0, 22, w, 14, '2')
+        art.rect(0, 36, w, 10, '3')
+        // Stars stay clear of the title and of the menu
+        for (i in 0 until 8) if (wide) art.set(w * 27 / 100 + i * w / 25, 9 + i * 7 % 12, 'w') else art.set((i * 41 + 6) % w, if (i % 2 == 0) i * 5 % 9 else 17 + i % 4, 'w')
+        for (x in 0 until w) {
+            val a = x - middle + 45
+            art.rect(x, 38 - (6 * abs(sin(a / 13.0 + .6)) + 3 * abs(sin(a / 5.0))).roundToInt(), 1, 24, 'N')
+            val grass = 48 + (1.4 * sin(a / 8.0)).roundToInt()
+            art.rect(x, grass, 1, 1, 'G')
+            art.rect(x, grass + 1, 1, 14, 'd')
+        }
+        art.sprite(middle - 44, 39, Art.tent)
+        listOf(29 to 37, 36 to 40, -62 to 38, -78 to 40, 58 to 38, 74 to 41, 95 to 38, -100 to 39).forEach { (x, y) -> art.sprite(middle + x, y, Art.pine) }
+        picture = art.picture()
+    }
+
+    companion object { const val HEIGHT = 62 }
 }

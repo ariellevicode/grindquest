@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.grindquest.core.Goals
 import app.grindquest.core.Look
+import app.grindquest.core.Quest
 import app.grindquest.core.Today
 
 /** How a platform hands over the bundled fonts in `ui/assets/fonts`. */
@@ -46,7 +47,7 @@ internal fun family(vararg files: Pair<String, FontWeight>): FontFamily {
     return remember(source, files[0].first) { FontFamily(files.map { (file, weight) -> source.font(file, weight) }) }
 }
 
-enum class Tab { Home, Sleep, Settings }
+enum class Tab { Home, Workout, Sleep, Settings }
 
 /** Everything a screen can ask for. Every look offers all of it. */
 data class Actions(
@@ -58,6 +59,10 @@ data class Actions(
     val addSupplement: (String) -> Unit = {},
     val removeSupplement: (String) -> Unit = {},
     val setReminders: (Boolean) -> Unit = {},
+    /** Anything about routines and workouts, done to the [Quest] itself. */
+    val gym: (Quest.() -> Unit) -> Unit = {},
+    /** Goes to a [GymPage]. */
+    val open: (String) -> Unit = {},
 )
 
 /** A settings row only one platform has, like connecting Samsung Health or starting with Windows. */
@@ -71,6 +76,8 @@ sealed interface Extra {
 data class AppState(
     val today: Today,
     val tab: Tab = Tab.Home,
+    /** Where the workout tab is, a [GymPage]. */
+    val page: String = GymPage.HOME,
     val remindersOn: Boolean = true,
     val extras: List<Extra> = emptyList(),
     /** One sentence for a missing number, saying where it will come from on this device. */

@@ -278,6 +278,8 @@ The current one is marked "In use". A tap switches at once, with no confirm and 
 | Day line: "+15 s" and "Skip" 34 high | same look, 48 touch area | touch size |
 | Trail: "Set done" 38 high | 48, with a 10 shorter camp scene | touch size |
 | Trail: "beat 57.5 x 7" in #e23a34 on pink | #b3221f | contrast 3.7 to 5.7 |
+| All: time in the workout as 18:42 | "18 min in" | the rest is the only clock that runs |
+| All: one workout screen | Workout tab with routines, week and history first, the set screen once one is started | routines have to be made somewhere |
 | Trail PC: day names and percentages on #3b8c55 | grass band #2f7548 behind them | contrast 3.6 to 4.8 |
 
 ## 12. Build order
@@ -290,4 +292,4 @@ Three themes means every screen is drawn and tested three times. If that slows t
 
 ## Not checked yet
 
-Nothing here has run on a real device or in Compose. The watch model is unknown, so watch sizes are proportions. That tiles can only use the system font comes from Google's guidance, not a test. Always-on-top without taking focus, pixel scaling at 175% and Hebrew fallback need a first build.
+Every build runs the phone and watch apps in emulators, whole workouts included. Nothing here has run on a real device. The watch model is unknown, so watch sizes are proportions. That tiles can only use the system font comes from Google's guidance, not a test. Always-on-top without taking focus, pixel scaling at 175% and Hebrew fallback need a first build.

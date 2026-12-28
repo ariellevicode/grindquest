@@ -34,6 +34,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.grindquest.common.RestAlarm
 import app.grindquest.common.actions
 import app.grindquest.common.grind
 import app.grindquest.common.live
@@ -41,6 +42,7 @@ import app.grindquest.core.Text
 import app.grindquest.ui.AppState
 import app.grindquest.ui.Bars
 import app.grindquest.ui.Extra
+import app.grindquest.ui.GymPage
 import app.grindquest.ui.LocalFonts
 import app.grindquest.ui.PhoneApp
 import app.grindquest.ui.Tab
@@ -54,6 +56,8 @@ import java.time.ZoneId
 class MainActivity : ComponentActivity() {
     private val app get() = grind as PhoneApplication
     private var visit by mutableIntStateOf(0)
+    /** Goes up when a notification about the workout was tapped. */
+    private var toWorkout by mutableIntStateOf(0)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { visit++ }
     private val askHealth = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
@@ -80,20 +84,23 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        if (savedInstanceState == null) onWorkout(intent)
         setContent {
             val today = quest.live(visit)
             val health by app.health.status.collectAsState()
             var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+            var page by rememberSaveable { mutableStateOf(GymPage.HOME) }
             val haptics = LocalHapticFeedback.current
-            val actions = remember { quest.actions { haptics.performHapticFeedback(HapticFeedbackType.LongPress) } }
+            val actions = remember { quest.actions({ haptics.performHapticFeedback(HapticFeedbackType.LongPress) }, { page = it }) }
 
-            val dark = themeOf(today.look).darkBars
-            LaunchedEffect(dark) {
-                val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                enableEdgeToEdge(style, style)
+            val theme = themeOf(today.look)
+            val dark = theme.darkTop(tab)
+            LaunchedEffect(dark, theme) {
+                enableEdgeToEdge(bar(dark), bar(theme.darkBottom))
                 if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }
-            BackHandler(tab != Tab.Home) { tab = Tab.Home }
+            LaunchedEffect(toWorkout) { if (toWorkout > 0) { tab = Tab.Workout; page = GymPage.HOME } }
+            BackHandler(tab != Tab.Home) { if (tab == Tab.Workout && page != GymPage.HOME) page = GymPage.back(page) else tab = Tab.Home }
 
             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -104,6 +111,7 @@ class MainActivity : ComponentActivity() {
                     AppState(
                         today = today,
                         tab = tab,
+                        page = page,
                         remindersOn = quest.remindersOn,
                         extras = extras(health),
                         stepsHint = if (connected) "No steps yet" else "Set up in Settings",
@@ -112,7 +120,7 @@ class MainActivity : ComponentActivity() {
                         version = BuildConfig.VERSION_NAME,
                     ),
                     actions,
-                    onTab = { tab = it },
+                    onTab = { if (it == tab) page = GymPage.HOME; tab = it },
                     bars = Bars(top, maxOf(bottom, keyboard)),
                 )
             }
@@ -122,8 +130,25 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         visit++
+        app.rest.inView = true
         app.reminder.update() // Someone may just have allowed notifications.
     }
+
+    override fun onPause() {
+        super.onPause()
+        app.rest.inView = false
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        onWorkout(intent)
+    }
+
+    private fun onWorkout(intent: Intent?) {
+        if (intent?.getBooleanExtra(RestAlarm.WORKOUT, false) == true) toWorkout++
+    }
+
+    private fun bar(dark: Boolean) = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
 
     private fun extras(health: Health.Status): List<Extra> = buildList {
         val asked = app.quest.local(ASKED_HEALTH, false)

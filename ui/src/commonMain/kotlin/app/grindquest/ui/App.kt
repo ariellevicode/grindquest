@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -38,16 +39,22 @@ fun PcApp(state: AppState, actions: Actions, onTab: (Tab) -> Unit) {
     }
 }
 
-/** The watch app: water first, everything else one swipe down. */
+/** The watch app: water first, the workout one swipe down and everything else after it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun WatchApp(today: Today, actions: Actions, startPage: Int = 0) {
+fun WatchApp(today: Today, actions: Actions, startPage: Int = if (today.gym.live != null) 1 else 0) {
     val theme = themeOf(today.look)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         Scaled(minOf(maxWidth, maxHeight) / 260.dp) {
-            val pages = rememberPagerState(startPage) { 2 }
+            val pages = rememberPagerState(startPage) { 3 }
+            val live = today.gym.live?.id
+            LaunchedEffect(live) { if (live != null) pages.scrollToPage(1) }
             VerticalPager(pages, Modifier.size(260.dp).align(Alignment.Center)) { page ->
-                if (page == 0) theme.Watch(today, actions) else theme.WatchMore(today, actions)
+                when (page) {
+                    0 -> theme.Watch(today, actions)
+                    1 -> theme.WatchGym(today, actions)
+                    else -> theme.WatchMore(today, actions)
+                }
             }
         }
     }

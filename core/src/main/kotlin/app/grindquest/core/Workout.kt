@@ -252,3 +252,6 @@ internal class GymIndex {
 
     companion object { const val FORGOTTEN = 4 * 60 * 60_000L }
 }
+
+/** The clock a running timer reads. */
+val systemClock: () -> Long = System::currentTimeMillis

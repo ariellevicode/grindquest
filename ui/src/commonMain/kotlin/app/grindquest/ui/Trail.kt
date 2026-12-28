@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,6 +24,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -33,21 +35,30 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.grindquest.core.GymState
+import app.grindquest.core.LiveState
 import app.grindquest.core.Look
+import app.grindquest.core.Plates
+import app.grindquest.core.Rest
+import app.grindquest.core.SetState
 import app.grindquest.core.SleepState
 import app.grindquest.core.SupplementState
 import app.grindquest.core.Text
 import app.grindquest.core.Today
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -70,7 +81,8 @@ internal object TrailTheme : Theme {
 
     override val ground = Grass
     override val accent = Red
-    override val darkBars = false
+    override val darkBottom = true
+    override fun darkTop(tab: Tab) = tab != Tab.Home
     override val reminderWidth = 376
     override val reminderHeight = 190
 
@@ -168,6 +180,7 @@ internal object TrailTheme : Theme {
 
     private fun tabName(tab: Tab) = when (tab) {
         Tab.Home -> Look.Trail.home
+        Tab.Workout -> "Workout"
         Tab.Sleep -> "Sleep"
         Tab.Settings -> "Settings"
     }
@@ -207,6 +220,7 @@ internal object TrailTheme : Theme {
             Box(Modifier.weight(1f)) {
                 when (state.tab) {
                     Tab.Home -> Home(state, actions, bars.top)
+                    Tab.Workout -> Workout(state, actions, bars.top)
                     Tab.Sleep -> Tall {
                         Box(Modifier.fillMaxWidth()) {
                             NightScene(Modifier.fillMaxWidth().height(224.dp))
@@ -379,7 +393,208 @@ internal object TrailTheme : Theme {
         BasicText(sleep.tip, Modifier.padding(top = 8.dp), t(21))
     }
 
+    // Workout
+
+    private val Embers = Color(0xFFFFE9E2)
+    private val Outline = Color(0xFF1C2D44)
+
+    /** The hiker sits by the fire for as long as the rest lasts, and stands when it's time to lift. */
+    @Composable
+    private fun CampScene(sitting: Boolean, modifier: Modifier, wide: Boolean = false) = BoxWithConstraints(modifier.clipToBounds()) {
+        val density = LocalDensity.current
+        val px = with(density) { 4.dp.toPx() }.roundToInt().coerceAtLeast(1)
+        val cells = ceil(with(density) { maxWidth.toPx() } / px).toInt().coerceIn(60, 600)
+        val camp = remember(cells, wide) { Camp(cells, wide) }
+        val still = LocalStill.current
+        val frame = remember { mutableIntStateOf(0) }
+        LaunchedEffect(sitting, still) { while (sitting && !still) { delay(250); frame.intValue = 1 - frame.intValue } }
+        Box(Modifier.fillMaxSize().drawBehind {
+            val top = size.height.roundToInt() - Camp.HEIGHT * px
+            drawRect(PALETTE.getValue('1'))
+            pixels(camp.picture, 0, top, px)
+            if (sitting) pixels(Art.sit, (camp.middle - 5) * px, top + 37 * px, px) else pixels(Art.hiker[0], (camp.middle - 5) * px, top + 35 * px, px)
+            pixels(Art.fire[frame.intValue], (camp.middle + 11) * px, top + 43 * px, px)
+        })
+    }
+
+    @Composable
+    private fun Workout(state: AppState, actions: Actions, top: Dp) {
+        val gym = state.today.gym
+        val live = gym.live
+        when {
+            live != null && training(state) -> Tall {
+                val form = rememberForm(live, actions)
+                val left = restLeft(live.rest)
+                Box(Modifier.fillMaxWidth()) {
+                    CampScene(left > 0, Modifier.fillMaxWidth().height(top + 220.dp))
+                    Put(live.name, 16.dp, top + 38.dp, t(32, White), room = 220.dp)
+                    Put(elapsed(live.start), 16.dp, top + 38.dp, t(22, White), Side.End)
+                    Box(Modifier.offset(0.dp, top)) { Timer(live, form, left, actions) }
+                    Column(Modifier.padding(top = top + 208.dp, start = 8.dp, end = 8.dp)) {
+                        Lifting(live, form, Modifier.fillMaxWidth(), bar = true)
+                        Others(live, form, Modifier.fillMaxWidth().padding(top = 8.dp))
+                        LiveEnd(Parts, live, form, actions)
+                    }
+                }
+            }
+            oneColumn(state) -> Column {
+                Box(Modifier.fillMaxWidth().background(DeepGrass).padding(top = top).height(52.dp)) { Put(gymTitle(state), 16.dp, 37.dp, t(32, White)) }
+                Page(8.dp, 8.dp) { GymRows(Parts, state, actions) }
+            }
+            else -> Tall {
+                Box(Modifier.fillMaxWidth()) {
+                    CampScene(true, Modifier.fillMaxWidth().height(top + 220.dp))
+                    Put("Workout", 16.dp, top + 38.dp, t(32, White))
+                    Put(gym.note, 16.dp, top + 38.dp, t(22, White), Side.End)
+                    Column(Modifier.padding(top = top + 200.dp, start = 8.dp, end = 8.dp, bottom = 8.dp)) { GymRows(Parts, state, actions) }
+                }
+            }
+        }
+    }
+
+    /** The big figure over the camp: the rest that is left, or which set is next. */
+    @Composable
+    private fun Timer(live: LiveState, form: Form, left: Long, actions: Actions) {
+        val resting = left > 0
+        val big = if (resting) Text.timer(left, down = true) else form.title
+        val style = t(88, White)
+        val edge = with(LocalDensity.current) { 8.dp.toPx() }
+        Put(big, 16.dp, 112.dp, style.copy(color = Outline, drawStyle = Stroke(edge, join = StrokeJoin.Round)), room = if (resting) 150.dp else 176.dp)
+        Put(big, 16.dp, 112.dp, style, room = if (resting) 150.dp else 176.dp)
+        if (resting) {
+            Put("rest left", 176.dp, 90.dp, t(23, White))
+            Put("of ${total(live.rest)}", 176.dp, 112.dp, t(23, White))
+            Box(Modifier.fillMaxWidth()) {
+                Quiet("Skip", Modifier.align(Alignment.TopEnd).padding(end = 16.dp).offset(y = 64.dp).size(74.dp, 48.dp)) { actions.gym { skipRest() } }
+                Quiet("+15 s", Modifier.align(Alignment.TopEnd).padding(end = 16.dp).offset(y = 116.dp).size(74.dp, 48.dp)) { actions.gym { moveRest(15) } }
+            }
+        } else if (form.lift != null && form.set != null) {
+            Put("of ${form.lift.sets.size}", 204.dp, 104.dp, t(28, White))
+        }
+    }
+
+    @Composable
+    private fun Lifting(live: LiveState, form: Form, modifier: Modifier, bar: Boolean) = Column(modifier.panel().padding(4.dp)) {
+        val lift = form.lift
+        if (lift == null) {
+            BasicText(if (live.lifts.isEmpty()) "Add an exercise to begin" else "All ${live.allSets} sets done", Modifier.padding(horizontal = 12.dp, vertical = 14.dp), t(32))
+            return@Column
+        }
+        Box(Modifier.fillMaxWidth().height(44.dp)) {
+            Put(lift.lift.name, 12.dp, 30.dp, t(32), room = if (form.plates == null) 310.dp else 196.dp)
+            form.plates?.let { Put(it, 12.dp, 29.dp, t(21, Muted), Side.End, 136.dp) }
+        }
+        if (bar) Bar(form, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
+        lift.sets.forEachIndexed { i, set ->
+            when {
+                set.number == form.set?.number -> Current(form)
+                set.done -> {
+                    if (i > 0 && lift.sets[i - 1].number != form.set?.number) Divide()
+                    SetRow(set, Modifier.press("Change set ${set.number}") { form.pick(lift.lift.id, set.number) })
+                }
+                else -> SetRow(set, Modifier)
+            }
+        }
+    }
+
+    @Composable
+    private fun Bar(form: Form, modifier: Modifier) {
+        val side = (if (form.plates == null) null else Plates.side(form.kg)) ?: return
+        Picture(remember(side) { Art.barbell(side) }, 4.dp, modifier)
+    }
+
+    @Composable
+    private fun SetRow(set: SetState, modifier: Modifier) = Box(modifier.fillMaxWidth().height(if (set.done) 44.dp else 40.dp)) {
+        val ink = if (set.done) Ink else Muted
+        Put("Set ${set.number}", 12.dp, 28.dp, t(23, ink))
+        Put(set.text, 72.dp, 28.dp, t(28, ink))
+        set.last?.let { Put("last ${it.text}", if (set.done) 48.dp else 12.dp, 28.dp, t(21, Muted), Side.End) }
+        if (set.done) Picture(Art.tick, 2.5.dp, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp))
+    }
+
+    @Composable
+    private fun Current(form: Form) = Column(Modifier.fillMaxWidth().background(Embers).padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
+        Box(Modifier.fillMaxWidth().height(38.dp)) {
+            Put(form.title, 0.dp, 28.dp, t(26))
+            Put(form.beat, 0.dp, 27.dp, t(23, RedText), Side.End)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Dial(Text.kg(form.kg), "kg", Modifier.weight(1.08f), form.lessKg, form.moreKg) { style -> NumberField(form.kg, "Weight in kg", style, Modifier.width(IntrinsicSize.Min), form.setKg) }
+            Dial("${form.reps}", "reps", Modifier.weight(1f), form.fewer, form.more) { style -> NumberField(form.reps.toDouble(), "Reps", style, Modifier.width(IntrinsicSize.Min)) { form.setReps(it.toInt()) } }
+        }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (form.editing) Quiet("Take back", Modifier.weight(1f).height(48.dp), 25, form.undo)
+            Push(if (form.editing) "Save" else "Set done", Modifier.weight(1f).height(48.dp), 25, onClick = form.save)
+        }
+    }
+
+    @Composable
+    private fun Dial(value: String, unit: String, modifier: Modifier, less: () -> Unit, more: () -> Unit, field: @Composable (TextStyle) -> Unit) =
+        Row(modifier.height(52.dp).panel(), verticalAlignment = Alignment.CenterVertically) {
+            Hold("−", "Less $unit", Ink, Modifier.width(42.dp).fillMaxHeight(), less)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
+                Box(Modifier.alignByBaseline()) { field(t(if (value.length > 4) 28 else 36)) }
+                BasicText(unit, Modifier.padding(start = 4.dp).alignByBaseline(), t(18, Muted), softWrap = false)
+            }
+            Hold("+", "More $unit", Ink, Modifier.width(42.dp).fillMaxHeight(), more)
+        }
+
+    @Composable
+    private fun Hold(sign: String, label: String, ink: Color, modifier: Modifier, step: () -> Unit) {
+        val (source, pressed, click) = rememberHold(step)
+        Box(modifier.pressable(source, click).semantics { contentDescription = label }, contentAlignment = Alignment.Center) { BasicText(sign, style = t(if (pressed) 40 else 34, ink)) }
+    }
+
+    @Composable
+    private fun Others(live: LiveState, form: Form, modifier: Modifier) {
+        val others = live.lifts.filter { it.lift.id != form.lift?.lift?.id }
+        if (others.isNotEmpty()) Column(modifier.panel().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            others.forEach { lift ->
+                Box(Modifier.fillMaxWidth().height(44.dp).press("Do ${lift.lift.name}") { form.pick(lift.lift.id, 0) }) {
+                    Put(lift.lift.name, 0.dp, 29.dp, t(24, if (lift.done) Muted else Ink), room = 162.dp)
+                    Put(lift.note, 0.dp, 29.dp, t(21, Muted), Side.End, 136.dp)
+                }
+            }
+        }
+    }
+
     // PC
+
+    @Composable
+    private fun PcWorkout(state: AppState, actions: Actions) {
+        val live = state.today.gym.live
+        Box(Modifier.fillMaxSize()) {
+            if (live != null && training(state)) {
+                val form = rememberForm(live, actions)
+                val left = restLeft(live.rest)
+                CampScene(left > 0, Modifier.fillMaxWidth().height(216.dp), wide = true)
+                Put(elapsed(live.start), 20.dp, 62.dp, t(22, White))
+                Box(Modifier.offset(4.dp, 26.dp).width(360.dp)) { Timer(live, form, left, actions) }
+                Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 204.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(1f)) { Tall { Lifting(live, form, Modifier.fillMaxWidth(), bar = false); Spacer(Modifier.height(12.dp)) } }
+                    Box(Modifier.weight(1f)) {
+                        Tall {
+                            if (form.plates != null) Box(Modifier.fillMaxWidth().padding(bottom = 12.dp).panel().padding(8.dp), contentAlignment = Alignment.Center) { Bar(form, Modifier) }
+                            Others(live, form, Modifier.fillMaxWidth())
+                            LiveEnd(Parts, live, form, actions)
+                        }
+                    }
+                }
+            } else if (oneColumn(state)) {
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.fillMaxWidth().height(60.dp).background(DeepGrass))
+                    Box(Modifier.width(560.dp)) { Page(12.dp) { GymRows(Parts, state, actions) } }
+                }
+            } else {
+                CampScene(true, Modifier.fillMaxWidth().height(216.dp), wide = true)
+                Put(state.today.gym.note, 20.dp, 64.dp, t(23, White))
+                Row(Modifier.fillMaxSize().padding(top = 196.dp)) {
+                    Box(Modifier.weight(1f)) { Page(12.dp) { GymRows(Parts, state, actions, second = false) } }
+                    Box(Modifier.weight(1f)) { Page(12.dp) { GymRows(Parts, state, actions, first = false) } }
+                }
+            }
+        }
+    }
 
     @Composable
     override fun Pc(state: AppState, actions: Actions, onTab: (Tab) -> Unit) = Fonts {
@@ -387,6 +602,7 @@ internal object TrailTheme : Theme {
         Box(Modifier.fillMaxSize().background(Grass)) {
             when (state.tab) {
                 Tab.Home -> PcHome(state, actions)
+                Tab.Workout -> PcWorkout(state, actions)
                 Tab.Sleep -> {
                     NightScene(Modifier.fillMaxWidth().height(224.dp))
                     Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 212.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -403,7 +619,7 @@ internal object TrailTheme : Theme {
                 }
             }
             val ink = if (state.tab == Tab.Home) Ink else White
-            Put("${today.weekday} ${today.dateText}", 20.dp, 38.dp, t(30, ink))
+            Put(if (state.tab == Tab.Workout) gymTitle(state) else "${today.weekday} ${today.dateText}", 20.dp, 38.dp, t(30, ink), room = 520.dp)
             Row(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 12.dp)) {
                 Tab.entries.forEach { tab -> NavTab(tab, tab == state.tab, Modifier.width(100.dp), White, Ink, ink) { onTab(tab) } }
             }
@@ -473,6 +689,57 @@ internal object TrailTheme : Theme {
             Put(water.amount, 154.dp, 108.dp, t(72, White), room = 88.dp)
             Put("of ${water.goal} L", 156.dp, 138.dp, t(26, NavOff))
             Push(water.add, Modifier.offset(46.dp, 164.dp).size(168.dp, 62.dp), 36, border = White, onClick = actions.drink)
+        }
+    }
+
+    @Composable
+    override fun WatchGym(today: Today, actions: Actions) = Fonts {
+        Box(Modifier.size(260.dp).background(Color.Black)) { WatchGymPage(Wrist, today.gym, actions) }
+    }
+
+    private object Wrist : WatchKit {
+        @Composable
+        override fun Head(title: String, note: String) = Box(Modifier.fillMaxWidth().height(96.dp)) {
+            Put(title, 130.dp, 56.dp, t(36, White), Side.Mid, 170.dp)
+            Put(note, 130.dp, 80.dp, t(22, NavOff), Side.Mid, 206.dp)
+        }
+
+        @Composable
+        override fun Choice(title: String, note: String, strong: Boolean, press: () -> Unit) = Box(
+            Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, bottom = 6.dp).height(68.dp).panel(if (strong) Red else White, if (strong) White else NavOff).press(onClick = press),
+        ) {
+            Put(title, 104.dp, 31.dp, t(27, if (strong) White else Ink), Side.Mid, 184.dp)
+            Put(note, 104.dp, 54.dp, t(22, if (strong) White else Muted), Side.Mid, 184.dp)
+        }
+
+        @Composable
+        override fun Set(form: Form) {
+            Put(form.lift?.lift?.name ?: "", 130.dp, 36.dp, t(26, White), Side.Mid, 156.dp)
+            Put("${form.title} of ${form.lift?.sets?.size}" + if (form.beat.isEmpty()) "" else ", ${form.beat}", 130.dp, 59.dp, t(22, NavOff), Side.Mid, 200.dp)
+            Number(Text.kg(form.kg), "kg", 66.dp, form.lessKg, form.moreKg)
+            Number("${form.reps}", "reps", 120.dp, form.fewer, form.more)
+            Push(if (form.editing) "Save" else "Set done", Modifier.offset(56.dp, 178.dp).size(148.dp, 54.dp), 30, border = White, onClick = form.save)
+        }
+
+        @Composable
+        private fun Number(value: String, unit: String, y: Dp, less: () -> Unit, more: () -> Unit) {
+            Hold("−", "Less $unit", White, Modifier.offset(20.dp, y).size(56.dp, 52.dp), less)
+            Hold("+", "More $unit", White, Modifier.offset(184.dp, y).size(56.dp, 52.dp), more)
+            Row(Modifier.offset(76.dp, y).size(108.dp, 52.dp), horizontalArrangement = Arrangement.Center) {
+                BasicText(value, Modifier.alignByBaseline(), t(if (value.length > 4) 38 else 46, White), softWrap = false)
+                BasicText(unit, Modifier.padding(start = 5.dp).alignByBaseline(), t(22, NavOff), softWrap = false)
+            }
+        }
+
+        @Composable
+        override fun Rest(rest: Rest, left: Long, form: Form, longer: () -> Unit, skip: () -> Unit) {
+            Picture(Art.sit, 4.dp, Modifier.offset(78.dp, 14.dp))
+            Picture(Art.fire[0], 4.dp, Modifier.offset(142.dp, 38.dp))
+            Put(Text.timer(left, down = true), 130.dp, 136.dp, t(84, White), Side.Mid, 200.dp)
+            Put("of ${total(rest)}", 130.dp, 156.dp, t(22, NavOff), Side.Mid)
+            Put("then ${form.next}", 130.dp, 177.dp, t(22, NavOff), Side.Mid, 212.dp)
+            Quiet("+15 s", Modifier.offset(50.dp, 184.dp).size(78.dp, 48.dp), 26, longer)
+            Quiet("Skip", Modifier.offset(132.dp, 184.dp).size(78.dp, 48.dp), 26, skip)
         }
     }
 
@@ -549,9 +816,9 @@ internal object TrailTheme : Theme {
             }
 
         @Composable
-        override fun Row(label: String, note: String, button: String?, press: () -> Unit) =
+        override fun Row(label: String, note: String, button: String?, open: (() -> Unit)?, press: () -> Unit) =
             Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Column(Modifier.weight(1f).let { if (open != null) it.press(onClick = open) else it }.padding(end = 8.dp)) {
                     BasicText(label, style = t(24))
                     if (note.isNotEmpty()) BasicText(note, style = t(21, Muted))
                 }
@@ -561,6 +828,26 @@ internal object TrailTheme : Theme {
         @Composable
         override fun Input(hint: String, button: String, submit: (String) -> Unit) =
             TextInput(hint, t(24), Muted, Modifier.panel(), submit) { Quiet(button, Modifier.size(104.dp, 48.dp), onClick = it) }
+
+        @Composable
+        override fun Field(value: String, hint: String, set: (String) -> Unit) = TextLine(value, hint, t(26), Muted, Modifier.panel(), set)
+
+        @Composable
+        override fun Button(text: String, strong: Boolean, modifier: Modifier, press: () -> Unit) =
+            if (strong) Push(text, modifier.height(52.dp), 25, onClick = press) else Quiet(text, modifier.height(52.dp), 24, press)
+
+        @Composable
+        override fun Week(gym: GymState) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                gym.days.forEachIndexed { i, trained ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Picture(if (trained) Art.flagDone else Art.flagGrey, 4.dp)
+                        BasicText(DAYS[i], Modifier.padding(top = 4.dp), t(21, if (trained) Ink else Muted), maxLines = 1)
+                    }
+                }
+            }
+            BasicText(gym.line, style = t(21, Muted))
+        }
 
         @Composable
         override fun Note(text: String) = BasicText(text, Modifier.padding(top = 6.dp), t(21, Muted))

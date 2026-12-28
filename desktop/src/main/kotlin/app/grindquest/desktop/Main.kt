@@ -23,6 +23,7 @@ import app.grindquest.ui.Actions
 import app.grindquest.ui.AppState
 import app.grindquest.ui.BundledFonts
 import app.grindquest.ui.Extra
+import app.grindquest.ui.GymPage
 import app.grindquest.ui.LocalFonts
 import app.grindquest.ui.LocalStill
 import app.grindquest.ui.PcApp
@@ -53,6 +54,7 @@ private fun run(home: Home, quest: Quest, startHidden: Boolean) = application(ex
     var shown by remember { mutableStateOf(!startHidden) }
     var front by remember { mutableIntStateOf(0) }
     var tab by remember { mutableStateOf(Tab.Home) }
+    var page by remember { mutableStateOf(GymPage.HOME) }
     var minute by remember { mutableIntStateOf(0) }
     val change by quest.revision.collectAsState()
     val today = remember(change, minute) { quest.today() }
@@ -110,12 +112,15 @@ private fun run(home: Home, quest: Quest, startHidden: Boolean) = application(ex
                     addSupplement = quest::addSupplement,
                     removeSupplement = quest::removeSupplement,
                     setReminders = quest::setReminders,
+                    gym = { act -> quest.act() },
+                    open = { page = it },
                 )
             }
             PcApp(
                 AppState(
                     today = today,
                     tab = tab,
+                    page = page,
                     remindersOn = quest.remindersOn,
                     extras = if (!Windows.canAutostart) emptyList() else listOf(
                         Extra.Switch("Start with Windows", quest.local(AUTOSTART, true)) {
@@ -129,7 +134,7 @@ private fun run(home: Home, quest: Quest, startHidden: Boolean) = application(ex
                     version = System.getProperty("grindquest.version") ?: "",
                 ),
                 actions,
-                onTab = { tab = it },
+                onTab = { if (it == tab) page = GymPage.HOME; tab = it },
             )
         }
     }

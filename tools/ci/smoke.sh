@@ -11,17 +11,40 @@ export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
 
 fail() { echo "FAILED: $1"; echo "On the screen: $(words)"; adb exec-out screencap -p > "$out/failed.png"; adb logcat -d > "$out/log.txt"; grep -E 'grindquest|AndroidRuntime' "$out/log.txt" | tail -60; exit 1; }
 shot() { adb exec-out screencap -p > "$out/$1.png"; echo "$1: $(words)"; }
-screen() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+# Android only describes the screen after a second in which nothing moved, so it can take a few tries.
+screen() {
+  adb shell rm -f /sdcard/ui.xml
+  for _ in 1 2 3; do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml 2>/dev/null | grep '<hierarchy' && return 0; done
+}
 words() { screen | grep -oE '(text|content-desc)="[^"]+"' | cut -d'"' -f2 | paste -sd'|'; }
 # Not a pipe: grep leaving early would make the whole line count as failed.
 has() { grep -qE "$1" <<< "$(screen)"; }
-# Taps the middle of the first thing whose text or description matches.
+# Taps the middle of the first thing whose text or description matches, or of the last with "tail".
 tap() {
-  local box; box="$(screen | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
+  local box; box="$(screen | tr '>' '\n' | grep -E "(text|content-desc)=\"$1" | ${2:-head} -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
   [ -n "$box" ] || fail "nothing on screen says $1"
   set -- $box; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 2
 }
 see() { for _ in 1 2 3 4 5 6 7 8; do has "$1" && return 0; sleep 2; done; fail "the screen never showed $1"; }
+gone() { for _ in 1 2 3 4; do has "$1" || return 0; sleep 2; done; fail "the screen kept showing $1"; }
+# Scrolls down until it shows. Not for the watch, where a swipe goes to the next page.
+reach() { for _ in 1 2 3 4 5 6; do has "(text|content-desc)=\"$1" && return 0; adb shell input swipe 540 1500 540 900 300; sleep 1; done; fail "nothing further down says $1"; }
+open() { adb shell am start -W -n "app.grindquest/app.grindquest.$kind.MainActivity" > /dev/null; sleep 5; }
+# While a rest counts down Android can't describe the screen, so its button is pressed by place.
+skip() {
+  local at=(298 360); [ "$kind" = phone ] && at=(920 400)
+  adb shell input tap "${at[@]}"; sleep 1
+  see 'Set done'; gone 'rest left|then '
+}
+# Goes to the watch face or home screen in the middle of a rest and lets the time pass.
+rest_alarm() {
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  for _ in $(seq 10); do
+    adb shell date "@$(($(adb shell date +%s | tr -d '\r') + 25))" > /dev/null; sleep 3
+    grep -q 'Rest is over' <<< "$(adb shell dumpsys notification --noredact)" && { echo "The rest alarm came."; return 0; }
+  done
+  fail "nothing told that the rest was over"
+}
 
 sdkmanager --install emulator "$image" < /dev/null > sdk.log 2>&1 || { tail -20 sdk.log; exit 1; }
 echo no | avdmanager create avd -n test -k "$image" -d "$device" --force > /dev/null || exit 1
@@ -59,20 +82,80 @@ if [ "$kind" = phone ]; then
   adb shell input keyevent KEYCODE_BACK; sleep 1
   # Closed and started again, everything must still be there.
   adb shell am force-stop app.grindquest
-  adb shell am start -W -n app.grindquest/app.grindquest.phone.MainActivity > /dev/null; sleep 5
+  open
   see '0\.5'
   shot 6-after-restart
+
+  # A whole workout.
+  tap 'Workout"' tail
+  see 'Routines'
+  shot 7-workout
+  tap 'Start"'
+  see 'Set done'
+  tap 'More kg'
+  see '"22\.5'
+  shot 8-first-set
+  tap 'Set done'
+  shot 9-rest
+  rest_alarm
+  adb shell cmd statusbar expand-notifications; sleep 2; shot 10-rest-over
+  tap 'Rest is over'
+  see 'Set done'
+  shot 11-second-set
+  # The same workout in the other two looks.
+  for look in Scoreboard 'Day line' Trail; do
+    tap 'Settings"' tail; reach "$look\""; tap "$look\""; tap 'Workout"' tail
+    see 'Set done|Finish set|start rest'
+    [ "$look" = Trail ] || shot "12-$(tr -d ' ' <<< "$look")"
+  done
+  adb shell am force-stop app.grindquest; open
+  tap 'Workout"' tail
+  for set in $(seq 2 12); do
+    reach 'Set done'; tap 'Set done'
+    [ "$set" = 12 ] || skip
+  done
+  reach 'Finish workout'; shot 13-all-done
+  tap 'Finish workout'
+  see '1 of 3 this week'
+  adb shell am force-stop app.grindquest; open
+  tap 'Workout"' tail
+  see '1 of 3 this week'
+  shot 14-after-workout
+  reach '.*12 sets'
 else
   shot 1-water
   see '\+250 ml'
   tap '\+250 ml'
   see '0\.25'
   shot 2-one-glass
-  adb shell input swipe 200 330 200 80 200; sleep 2; shot 3-more
+  adb shell pm grant app.grindquest android.permission.POST_NOTIFICATIONS
+
+  # A whole workout.
+  adb shell input swipe 200 330 200 80 200; sleep 2; shot 3-workout
+  tap 'Example: Full body A'
+  see 'Set done'
+  tap 'More kg'
+  see '"22\.5'
+  shot 4-first-set
+  tap 'Set done'
+  shot 5-rest
+  rest_alarm
+  shot 6-rest-over
+  # It opens on the workout, also after the app was gone.
+  adb shell am force-stop app.grindquest; open
+  see 'Set done'
+  shot 7-second-set
+  for set in $(seq 2 12); do tap 'Set done'; [ "$set" = 12 ] || skip; done
+  see 'Finish workout'; shot 8-all-done
+  tap 'Finish workout'
+  see '1 of 3 this week'
+  shot 9-after-workout
+
+  adb shell input swipe 200 330 200 80 200; sleep 2; shot 10-more
   adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile \
     --ecn component app.grindquest/app.grindquest.watch.WaterTile; sleep 4
   adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0; sleep 5
-  shot 4-tile
+  shot 11-tile
 fi
 if adb logcat -d | grep -A25 'FATAL EXCEPTION'; then fail "the app crashed"; fi
 adb install -r "$apk" > /dev/null || fail "the same version didn't install over itself"

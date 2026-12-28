@@ -64,6 +64,8 @@ import app.grindquest.core.Text
 /** True when the system asks for no motion. Every movement then becomes an instant change. */
 val LocalStill = staticCompositionLocalOf { false }
 
+internal val DAYS = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+
 @Composable
 internal fun moving(target: Float, spec: AnimationSpec<Float>): Float {
     val value by animateFloatAsState(target, if (LocalStill.current) snap() else spec)
@@ -202,7 +204,19 @@ internal fun TextInput(hint: String, style: TextStyle, hintColor: Color, modifie
     }
 }
 
-/** The watch's second page: two numbers over a list of supplements, on a 260-unit circle. */
+/** A line of text that can be changed in place. */
+@Composable
+internal fun TextLine(value: String, hint: String, style: TextStyle, hintColor: Color, modifier: Modifier, set: (String) -> Unit) = BasicTextField(
+    value, set, modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = hint },
+    textStyle = style, singleLine = true, cursorBrush = SolidColor(style.color), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+) { field ->
+    Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+        if (value.isEmpty()) BasicText(hint, style = style.copy(color = hintColor), maxLines = 1)
+        field()
+    }
+}
+
+/** The watch's last page: two numbers over a list of supplements, on a 260-unit circle. */
 @Composable
 internal fun WatchPage(numbers: @Composable () -> Unit, rows: @Composable () -> Unit) {
     Column(Modifier.size(260.dp).verticalScroll(rememberScrollState())) {
