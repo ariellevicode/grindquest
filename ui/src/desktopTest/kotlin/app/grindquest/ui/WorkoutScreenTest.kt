@@ -10,8 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasContentDescription
@@ -20,7 +21,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -132,24 +132,33 @@ class WorkoutScreenTest {
 
     /** Presses the first button that says one of these. */
     private fun press(vararg names: String) = press(names.map { hasText(it, substring = it.startsWith("Example")) }.reduce(SemanticsMatcher::or))
-    private fun pressBeside(row: String, name: String) = press(hasText(name) and rowOf(row))
+    /** Presses the button at the same height as this text. */
+    private fun pressBeside(row: String, name: String) {
+        val text = compose.onAllNodesWithText(row).onFirst().fetchSemanticsNode()
+        val middle = text.positionInRoot.y + text.size.height / 2
+        press(hasText(name) and SemanticsMatcher("in the row of $row") { it.positionInRoot.y < middle && middle < it.positionInRoot.y + it.size.height })
+    }
+
     private fun press(what: SemanticsMatcher) {
-        val node: SemanticsNodeInteraction = compose.onAllNodes(what and hasClickAction()).onFirst()
-        runCatching { node.performScrollTo() }
+        val found = compose.onAllNodes(what and hasClickAction()).onFirst().fetchSemanticsNode()
+        val button = compose.onNode(SemanticsMatcher("the same button") { it.id == found.id })
+        compose.runOnUiThread { bringIntoView(found) }
         settle()
-        node.performClick()
+        button.performClick()
         settle()
+    }
+
+    /** performScrollTo waits for the scrolling to end, which it never does while this test holds the clock. */
+    private fun bringIntoView(node: SemanticsNode) {
+        val list = generateSequence(node.parent) { it.parent }.firstOrNull { SemanticsActions.ScrollBy in it.config } ?: return
+        val above = node.positionInRoot.y - list.positionInRoot.y
+        val below = above + node.size.height - list.size.height
+        val by = if (above < 0) above else if (below > 0) below else return
+        list.config[SemanticsActions.ScrollBy].action?.invoke(0f, by)
     }
 
     private fun settle() = repeat(2) {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(500)
-    }
-
-    /** True for what stands at the same height as this name. */
-    private fun rowOf(name: String) = SemanticsMatcher("in the row of $name") { node ->
-        val row = compose.onAllNodesWithText(name).onFirst().fetchSemanticsNode()
-        val middle = row.positionInRoot.y + row.size.height / 2
-        node.positionInRoot.y < middle && middle < node.positionInRoot.y + node.size.height
     }
 }
