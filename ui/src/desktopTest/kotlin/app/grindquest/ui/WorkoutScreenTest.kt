@@ -29,6 +29,7 @@ import app.grindquest.core.MemoryJournal
 import app.grindquest.core.Quest
 import org.junit.After
 import org.junit.Rule
+import org.junit.rules.Timeout
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlin.test.Test
@@ -39,7 +40,9 @@ import kotlin.test.assertTrue
 
 /** Whole workouts by pressing what is on the screen, in every look on every device. */
 class WorkoutScreenTest {
-    @get:Rule val compose = createComposeRule()
+    /** A test that gets stuck says where. */
+    @get:Rule(order = 0) val limit: Timeout = Timeout.seconds(60)
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private var clock = LocalDate.of(2026, 12, 24).atTime(17, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
     private val quest = Quest(MemoryJournal(), "test", { clock }, { ZoneOffset.UTC })
