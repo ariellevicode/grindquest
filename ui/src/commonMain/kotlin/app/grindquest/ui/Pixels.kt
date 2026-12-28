@@ -297,8 +297,12 @@ internal fun nightCamp(w: Int): ImageBitmap {
     art.rect(0, 0, w, 20, '1')
     art.rect(0, 20, w, 14, '2')
     art.rect(0, 34, w, 10, '3')
-    for (i in 0 until w / 9) art.set(Math.floorMod(i * 37 + 6, w), Math.floorMod(i * 13 + 5, 24), 'w')
     val moon = w * 3 / 5
+    for (i in 0 until w / 9) {
+        val (x, y) = Math.floorMod(i * 37 + 6, w) to Math.floorMod(i * 13 + 5, 24)
+        // Stars stay clear of the title, the date and the moon.
+        if ((y < 8 || x in w / 4..w * 3 / 4) && abs(x - moon) > 8) art.set(x, y, 'w')
+    }
     for (y in -6..6) for (x in -6..6) if (x * x + y * y <= 38 && (x - 4) * (x - 4) + (y + 2) * (y + 2) > 30) art.set(moon + x, 15 + y, 'y')
     for (x in 0 until w) {
         val top = 34 - (6 * abs(sin(x / 13.0 + .6)) + 3 * abs(sin(x / 5.0))).roundToInt()

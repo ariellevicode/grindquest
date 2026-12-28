@@ -77,7 +77,14 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - name: Test and build
+        timeout-minutes: 12
         run: ./gradlew.bat --stacktrace :ui:desktopTest :desktop:test :desktop:packageMsi
+      - name: What was still running if it got stuck
+        if: failure() || cancelled()
+        shell: pwsh
+        run: |
+          jcmd -l
+          foreach ($line in (jcmd -l)) { $id = $line.Split(' ')[0]; if ($line -notmatch 'JCmd') { "=== $line"; jstack -l $id } }
       - name: Rename
         shell: bash
         run: cp desktop/build/compose/binaries/main/msi/*.msi grindquest-pc.msi

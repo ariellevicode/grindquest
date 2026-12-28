@@ -178,14 +178,16 @@ internal fun total(rest: Rest?): String = Text.timer(rest?.let { it.until - it.f
 @Composable
 internal fun elapsed(start: Long): String {
     val clock = LocalClock.current
-    val passed = remember(start) { mutableLongStateOf(clock() - start) }
+    fun minutes() = ((clock() - start) / 60_000).coerceAtLeast(0).toInt()
+    val passed = remember(start) { mutableIntStateOf(minutes()) }
     LaunchedEffect(start) {
+        // Looks often, because this wait stands still while the device sleeps. It is only drawn again when the minute changes.
         while (true) {
-            passed.longValue = clock() - start
-            delay(60_000 - Math.floorMod(passed.longValue, 60_000L))
+            delay(1000)
+            passed.intValue = minutes()
         }
     }
-    return "${Text.hoursLong((passed.longValue / 60_000).coerceAtLeast(0).toInt())} in"
+    return "${Text.hoursLong(passed.intValue)} in"
 }
 
 // Controls
