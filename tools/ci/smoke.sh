@@ -54,11 +54,16 @@ sleep 5; kill -0 $emulator 2>/dev/null || { tail -30 emulator.log; exit 1; }
 timeout 300 adb wait-for-device || { tail -30 emulator.log; exit 1; }
 for _ in $(seq 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
 adb root > /dev/null; sleep 4; adb wait-for-device
-adb shell settings put global auto_time 0
-adb shell date 122414322026.00 > /dev/null
 adb shell svc power stayon true
 adb shell input keyevent 82
 [ "$kind" = watch ] && sleep 40 # A watch goes on starting for a while after it says it has, and then opens its watch face.
+# The tests count on this day. While it still starts, the emulator can put its own time back, so look whether it stayed.
+for try in 1 2 3 4 5 6; do
+  adb shell settings put global auto_time 0; adb shell date 122414322026.00 > /dev/null; sleep 6
+  day="$(adb shell date +%m%d | tr -d '\r')"; [ "$day" = 1224 ] && break
+  echo "The clock went back to $day, setting it again ($try)."
+done
+[ "$day" = 1224 ] || fail "the clock didn't stay where it was set"
 adb logcat -c
 
 adb install "$apk" || fail "the app didn't install"
