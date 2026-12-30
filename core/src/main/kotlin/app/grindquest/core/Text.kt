@@ -50,6 +50,20 @@ object Text {
 
     fun sets(count: Int): String = if (count == 1) "1 set" else "$count sets"
 
+    /** "slice" and "2 slices" */
+    fun many(name: String, count: Double): String = when {
+        count <= 1.0 -> name
+        else -> name.split(", ", limit = 2).let { parts -> listOf(plural(parts[0])) + parts.drop(1) }.joinToString(", ")
+    }
+
+    private fun plural(word: String) = when {
+        !word.last().isLetter() || word.last() !in 'a'..'z' -> word
+        word.endsWith("ch") || word.endsWith("s") || word.endsWith("x") -> "${word}es"
+        word.endsWith("leaf") -> word.dropLast(1) + "ves"
+        word.endsWith("y") && word[word.length - 2] !in "aeiou" -> word.dropLast(1) + "ies"
+        else -> "${word}s"
+    }
+
     /** 1:24, or 1:02:09 past an hour. Counting down, a part of a second still counts as one. */
     fun timer(millis: Long, down: Boolean = false): String {
         val s = (if (down) millis + 999 else millis).coerceAtLeast(0) / 1000
