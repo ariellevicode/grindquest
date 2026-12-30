@@ -136,8 +136,8 @@ data class FoodState(
     val saved: List<Food>,
     val recent: List<Recent>,
     val slot: Slot,
-    /** The latest thing logged today, while it can still be taken back from the wrist. */
-    val undo: Eating?,
+    /** What the latest tap logged today, while it can still be taken back from the wrist. */
+    val undo: List<Eating>,
 ) {
     val today: FoodDay get() = days.last()
     fun day(date: LocalDate?): FoodDay = days.firstOrNull { it.date == date } ?: today

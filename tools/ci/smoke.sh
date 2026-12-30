@@ -31,7 +31,7 @@ gone() { for _ in 1 2 3 4; do has "$1" || return 0; sleep 2; done; fail "the scr
 reach() { for _ in 1 2 3 4 5 6; do has "(text|content-desc)=\"$1" && return 0; adb shell input swipe 540 1500 540 900 300; sleep 1; done; fail "nothing further down says $1"; }
 # Types into the field with this name and puts the keyboard away.
 write() {
-  local box; box="$(screen | tr '>' '\n' | grep -E "EditText.*content-desc=\"$1" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
+  local box; box="$(screen | tr '>' '\n' | grep "content-desc=\"$1" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
   [ -n "$box" ] || fail "there is no field called $1"
   local text="$2"; set -- $box
   adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 1
@@ -228,6 +228,7 @@ else
   open; for _ in 1 2; do adb shell input swipe 200 330 200 80 200; sleep 2; done
   see 'Rice and chicken'; shot 11-food
   tap 'Rice and chicken'; see 'Take back'; see '525'; shot 12-food-logged
+  tap 'Take back'; see 'text="–"'; tap 'Rice and chicken'; see '525'
   # Two more swipes: the page is taller than the watch, so the first ones may only scroll it.
   for _ in 1 2 3 4 5 6; do has 'steps|Steps' && break; adb shell input swipe 200 330 200 80 200; sleep 2; done
   shot 13-more

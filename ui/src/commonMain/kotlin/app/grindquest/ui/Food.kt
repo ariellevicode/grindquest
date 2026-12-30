@@ -427,10 +427,10 @@ private fun Meal(kit: Kit, food: FoodState, page: FoodPage, actions: Actions, do
 internal fun WatchFoodPage(kit: WatchKit, food: FoodState, actions: Actions) {
     Column(Modifier.size(260.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         kit.Food(food.today)
-        food.undo?.let { last -> kit.Choice("Take back", last.what.food.name, false) { actions.food { removeEaten(last.id) } } }
+        if (food.undo.isNotEmpty()) kit.Choice("Take back", food.undo.singleOrNull()?.what?.food?.name ?: "${food.undo.size} foods, ${Text.number(food.undo.sumOf { it.what.kcal })} kcal", false) { actions.food { undoEaten() } }
         food.meals.take(8).forEach { meal -> kit.Choice(meal.name, meal.note, true) { actions.food { eat(meal.items) } } }
         food.recent(food.slot).take(8).forEach { kit.Choice(it.what.food.name, "${it.what.amount}, ${it.what.kcal} kcal", food.meals.isEmpty()) { actions.food { eat(it.what) } } }
-        if (food.meals.isEmpty() && food.recent.isEmpty()) kit.Choice("Nothing to pick yet", "log food on the phone first", false) {}
+        if (food.meals.isEmpty() && food.recent.isEmpty()) kit.Choice("Nothing to pick yet", "start on the phone", false) {}
         Spacer(Modifier.height(48.dp))
     }
 }

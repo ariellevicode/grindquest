@@ -143,6 +143,9 @@ class FoodScreenTest : ScreenTest(LocalTime.of(13, 0)) {
         assertEquals(868, food.today.kcal)
         press("Take back")
         assertEquals(538, food.today.kcal)
+        // A meal goes back as it came.
+        press("Take back")
+        assertTrue(food.today.empty)
     }
 
     /** The list and the barcodes come from other threads. */

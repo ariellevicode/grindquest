@@ -110,7 +110,7 @@ class FoodTest {
         assertEquals("Yesterday", food.days[5].label)
         assertEquals("Tue 22 Dec", food.days[4].label)
         assertEquals("19:30", Text.clock(food.day(day.minusDays(1)).slot(Slot.Dinner).eaten.single().minute))
-        assertNull(food.undo) // Nothing from today to take back.
+        assertTrue(food.undo.isEmpty()) // Nothing from today to take back.
     }
 
     @Test fun `the latest can be taken back for a while`() {
@@ -118,11 +118,15 @@ class FoodTest {
         q.eat(bread.helping())
         clock = at(13, 20)
         q.eat(rice.helping())
-        val undo = assertNotNull(q.food().undo)
-        assertEquals("Rice, cooked", undo.what.food.name)
-        q.removeEaten(undo.id)
+        assertEquals("Rice, cooked", q.food().undo.single().what.food.name)
+        q.undoEaten()
+        // Everything that came with one tap goes with one tap, and what was there before stays.
+        q.eat(listOf(rice.helping(), bread.helping()))
+        assertEquals(2, q.food().undo.size)
+        q.undoEaten()
+        assertEquals("Bread", q.food().today.eaten.single().what.food.name.take(5))
         clock = at(14, 0)
-        assertNull(q.food().undo)
+        assertTrue(q.food().undo.isEmpty())
     }
 
     @Test fun `the day line gets one stop for each meal`() {

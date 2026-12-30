@@ -229,7 +229,9 @@ class Quest(
         val time = (if (date == dayOf(at)) at else millis(date, part.usual)).let { if (last - it in 0 until MINUTE) last + 1 else it }
         val eaten = what.filter { it.grams > 0 }.mapIndexed { i, helping -> Eaten(date.toString(), part, time + i, newest(helping).tidy()) }
         if (eaten.isEmpty()) return
-        val records = synchronized(this) { putAll(eaten.map { body("$EATEN${UUID.randomUUID()}", Eaten.serializer(), it) }) }
+        // What was logged with one tap can be told apart later, so that one tap can take it back.
+        val tap = UUID.randomUUID().toString()
+        val records = synchronized(this) { putAll(eaten.mapIndexed { i, it -> body(if (eaten.size == 1) "$EATEN$tap" else "$EATEN$tap$WITH$i", Eaten.serializer(), it) }) }
         announce(records, null)
     }
 
@@ -248,6 +250,9 @@ class Quest(
     }
 
     fun removeEaten(id: String) = delete("$EATEN$id")
+
+    /** Takes back what the latest tap logged. */
+    fun undoEaten() = today().food.undo.forEach { removeEaten(it.id) }
 
     /** Keeps a food that was scanned or typed in, on every device. Returns it as it was kept. */
     fun saveFood(food: Food): Food {
@@ -394,7 +399,9 @@ class Quest(
             saved = food.foods.values.sortedByDescending { it.made },
             recent = food.recent(),
             slot = Slot.at(minute),
-            undo = food.on(date).lastOrNull()?.takeIf { at - it.second.time < UNDO_FOR }?.let { (id, eaten) -> Eating(id, eaten.slot, minuteOf(eaten.time), eaten.what) },
+            undo = food.on(date).lastOrNull()?.takeIf { at - it.second.time < UNDO_FOR }?.let { (last, _) ->
+                food.on(date).filter { (id, _) -> id.substringBefore(WITH) == last.substringBefore(WITH) }.map { (id, eaten) -> Eating(id, eaten.slot, minuteOf(eaten.time), eaten.what) }
+            }.orEmpty(),
         )
     }
 
@@ -614,6 +621,7 @@ class Quest(
         const val MEAL = "set/meal/"
         const val PAST = 30
         const val MINUTE = 60_000L
+        const val WITH = "+"
         const val UNDO_FOR = 30 * MINUTE
         const val WIND_DOWN = 45
 
