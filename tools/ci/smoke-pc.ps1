@@ -7,6 +7,9 @@ $done = Start-Process msiexec -ArgumentList '/i', "`"$Msi`"", '/qn', '/l*v', 'sh
 if ($done.ExitCode -ne 0) { Get-Content shots\install.log -Tail 40; throw "Installing failed with $($done.ExitCode)" }
 $exe = Join-Path $env:LOCALAPPDATA 'grindquest\grindquest.exe'
 if (-not (Test-Path $exe)) { throw "Nothing was installed at $exe" }
+# The reminder only comes in waking hours, so the test runs in a time zone where it is between two and three.
+Get-TimeZone -ListAvailable | Where-Object { [TimeZoneInfo]::ConvertTime([DateTimeOffset]::UtcNow, $_).Hour -eq 14 } | Select-Object -First 1 | Set-TimeZone
+Write-Host "It is $(Get-Date -Format 'dddd HH:mm') here."
 $app = Start-Process $exe -PassThru
 Start-Sleep 20
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
