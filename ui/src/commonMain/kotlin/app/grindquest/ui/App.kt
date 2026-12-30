@@ -39,20 +39,21 @@ fun PcApp(state: AppState, actions: Actions, onTab: (Tab) -> Unit) {
     }
 }
 
-/** The watch app: water first, the workout one swipe down and everything else after it. */
+/** The watch app: water first, then the workout, food and everything else, one swipe apart. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WatchApp(today: Today, actions: Actions, startPage: Int = if (today.gym.live != null) 1 else 0) {
     val theme = themeOf(today.look)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         Scaled(minOf(maxWidth, maxHeight) / 260.dp) {
-            val pages = rememberPagerState(startPage) { 3 }
+            val pages = rememberPagerState(startPage) { 4 }
             val live = today.gym.live?.id
             LaunchedEffect(live) { if (live != null) pages.scrollToPage(1) }
             VerticalPager(pages, Modifier.size(260.dp).align(Alignment.Center)) { page ->
                 when (page) {
                     0 -> theme.Watch(today, actions)
                     1 -> theme.WatchGym(today, actions)
+                    2 -> theme.WatchFood(today, actions)
                     else -> theme.WatchMore(today, actions)
                 }
             }

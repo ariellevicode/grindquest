@@ -101,6 +101,11 @@ internal object Art {
     val capsule by lazy {
         Pixels.of(listOf("............", ".......kkkk.", "......kwwwwk", ".....kwwwwwk", "....krwwwwwk", "...krrrwwwk.", "..krrrrrwk..", ".krrrrrrk...", ".krrrrrk....", ".krrrrk.....", "..kkkk......"))
     }
+    /** A bowl of soup. */
+    val food by lazy {
+        Pixels.of(listOf("...l...l....", "..l...l.....", "...l...l....", "............", "kkkkkkkkkkkk", "kffgffyfgffk", ".kwwwwwwwwk.", ".krrrrrrrrk.", ".kwwwwwwwlk.", "..kwwwwwlk..", "...kkkkkk..."))
+    }
+    val basket = listOf("...kkkkkk...", "..k......k..", ".k........k.", "kkkkkkkkkkkk", "kpPppPppPppk", "kPppPppPppPk", "kppPppPppPpk", "kpPppPppPppk", "kkkkkkkkkkkk")
     val tick by lazy { Pixels.of(listOf(".......dd", "......ddd", ".....ddd.", "dd..ddd..", "ddd.dd...", ".ddddd...", "..ddd....", "...d.....")) }
     val pine = listOf("....d....", "...ddd...", "...dGd...", "..ddGdd..", "..dGGdd..", ".ddGGddd.", "...ddd...", "..dGGdd..", ".ddGGddd.", "ddGGGdddd", "....P....", "....P....")
     fun flag(c: Char) = listOf("kk....", "kcccck", "kccck.", "kcccck", "kkkkkk", "k.....", "k.....", "k.....").map { it.replace('c', c) }
@@ -316,6 +321,36 @@ internal fun nightCamp(w: Int): ImageBitmap {
     listOf(tent - 20, tent + 27, tent + 36, tent - 34, tent + 60).forEach { art.sprite(it, 34 + Math.floorMod(it, 3), Art.pine) }
     return art.picture()
 }
+
+/** Lunch in a meadow under the mountains, for the food screens. */
+internal fun meadow(w: Int, wide: Boolean): ImageBitmap {
+    val art = Pixels(w, MEADOW)
+    art.rect(0, 0, w, 18, 'S')
+    art.rect(0, 18, w, 14, 'T')
+    art.rect(0, 32, w, MEADOW - 32, 'V')
+    val middle = if (wide) w * 2 / 3 else w * 3 / 5
+    if (wide) art.cloud(w / 3, 18) else art.cloud(middle - 8, 17)
+    art.mountain(middle - 46, 25, 50, 1.5, 1.4, 6)
+    art.mountain(middle + 26, 22, 50, 1.3, 1.5, 7)
+    if (wide) art.mountain(w / 6, 20, 50, 1.5, 1.6, 7)
+    for (x in 0 until w) {
+        val a = x - middle
+        val top = 42 + (1.8 * sin(a / 11.0) + sin(a / 5.0)).roundToInt()
+        art.rect(x, top, 1, 2, 'g')
+        art.rect(x, top + 2, 1, MEADOW, 'G')
+        if (Math.floorMod(a, 13) == 5) art.rect(x, top + 5, 2, 1, 'd')
+        if (Math.floorMod(a, 23) == 9) art.set(x, top + 3, if (a % 2 == 0) 'y' else 'w')
+    }
+    listOf(-48 to 33, -38 to 35, 30 to 33, 40 to 35, 62 to 33, 84 to 34, -70 to 34, -104 to 33).forEach { (x, y) -> art.sprite(middle + x, y - 1, Art.pine) }
+    // The blanket, red and white squares, with the hiker and the basket on it
+    for (y in 0 until 5) for (x in 0 until 36) {
+        val at = middle - 20 + x - y
+        art.set(at, 50 + y, if ((x / 3 + y / 2) % 2 == 0) 'r' else 'w')
+    }
+    art.sprite(middle + 2, 43, Art.basket)
+    return art.picture()
+}
+internal const val MEADOW = 60
 
 /** Camp in the evening with the fire going, for the workout screens. The hiker and the flames are drawn over it. */
 internal class Camp(val w: Int, wide: Boolean) {

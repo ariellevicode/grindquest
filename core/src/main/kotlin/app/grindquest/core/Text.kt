@@ -71,6 +71,10 @@ object Text {
         return if (s >= 3600) "${s / 3600}:${(s / 60 % 60).toString().padStart(2, '0')}:$rest" else "${s / 60}:$rest"
     }
 
+    /** 24 December */
+    fun date(date: java.time.LocalDate): String =
+        "${date.dayOfMonth} ${date.month.name.lowercase().replaceFirstChar(Char::uppercase)}"
+
     /** 24 Dec */
     fun day(date: java.time.LocalDate): String =
         "${date.dayOfMonth} ${date.month.name.take(3).lowercase().replaceFirstChar(Char::uppercase)}"

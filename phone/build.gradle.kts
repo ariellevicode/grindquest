@@ -49,4 +49,9 @@ dependencies {
     implementation(project(":android-common"))
     implementation(libs.health.connect)
     implementation(libs.work)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.view)
+    // Reads the barcode on the phone itself. Google's own reader is heavier and reports its use to Google.
+    implementation(libs.zxing)
+    testImplementation(libs.junit)
 }

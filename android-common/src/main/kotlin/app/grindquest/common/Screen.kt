@@ -26,7 +26,7 @@ fun Quest.live(visit: Int = 0): Today {
     return remember(change, minute, visit) { today() }
 }
 
-fun Quest.actions(feel: () -> Unit = {}, open: (String) -> Unit = {}) = Actions(
+fun Quest.actions(feel: () -> Unit = {}, scan: (() -> Unit)? = null, open: (String) -> Unit = {}) = Actions(
     drink = { drink(); feel() },
     undo = ::undoDrink,
     toggle = { toggleSupplement(it); feel() },
@@ -40,7 +40,14 @@ fun Quest.actions(feel: () -> Unit = {}, open: (String) -> Unit = {}) = Actions(
         act()
         if (setsDone() != before) feel()
     },
+    food = { act ->
+        val before = foods()
+        act()
+        if (foods() > before) feel()
+    },
+    scan = scan,
     open = open,
 )
 
+private fun Quest.foods() = today().food.days.sumOf { it.eaten.size }
 private fun Quest.setsDone() = today().gym.live?.doneSets ?: 0

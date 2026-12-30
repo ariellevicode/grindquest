@@ -39,7 +39,8 @@ compose.desktop.application {
         packageName = "grindquest"
         packageVersion = "0.1.$build"
         description = "Healthy habits as a quest"
-        modules("java.logging", "jdk.unsupported")
+        // The last one is for the encryption most sites ask for, without which nothing can be looked up.
+        modules("java.logging", "jdk.unsupported", "jdk.crypto.ec")
         windows {
             iconFile.set(file("icons/grindquest.ico"))
             perUserInstall = true

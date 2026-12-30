@@ -208,12 +208,22 @@ All art is original and has to stay that way: no sprites, characters or logos fr
 
 | Screen | Scoreboard | Day line | Trail |
 |---|---|---|---|
-| Food | calories as the hero strip, macros as three full strips, meals as a plain table | meals as stops on the line, what's left in the now panel | food panel under the day backdrop, meals as rows |
 | Sleep | time asleep as the hero, then deep, REM, light and awake as strips | the night as its own line from bed to wake, coloured by stage in petrol tints | night backdrop, tent, stages as pips |
 | Settings | plain list, 56 high rows, black rules | plain list on ground, current group in the light panel | one white panel per group |
 | Empty or missing data | number replaced by a dash and one sentence, such as "No sleep data yet" | same, at that point on the line | same, inside the row |
 
 Draw each one before building it, in all three themes, and add it to the drawings.
+
+**Food, as built.** One tab, between Workout and Sleep. The day comes first, and Back always leads there.
+
+| | Scoreboard | Day line | Trail |
+|---|---|---|---|
+| Phone, the day | calories as the hero, protein, carbs and fat as full strips, meals as a plain table | meals as stops on the line at the hour they were eaten, what's left in the now panel | meadow behind one panel with calories and three bars, meals as rows |
+| PC, the day | the hero and strips left, the four meals right | the now panel left, the line with its stops right | panel left, meals right, a picnic in the meadow |
+| Home | a strip | a stop and a line in the now panel | a row with the food icon |
+| Watch | calories eaten as the hero, protein under it, then saved meals and recent foods, one tap each | the same with calories left | the same with the food icon and a bar |
+
+Adding, choosing an amount, typing in a label and saving a meal are the same steps in every look, drawn with that look's own parts (`Kit`). Over a goal the bar stays full and the number keeps counting, in the same colour as before. The camera page is a full picture with a frame, and the look's own panel under it.
 
 ## 7. Choosing a theme
 
@@ -292,4 +302,4 @@ Three themes means every screen is drawn and tested three times. If that slows t
 
 ## Not checked yet
 
-Every build runs the phone and watch apps in emulators, whole workouts included. Nothing here has run on a real device. The watch model is unknown, so watch sizes are proportions. That tiles can only use the system font comes from Google's guidance, not a test. Always-on-top without taking focus, pixel scaling at 175% and Hebrew fallback need a first build.
+Every build runs the phone and watch apps in emulators, with whole workouts and a day of food. The barcode it scans there hangs in the emulator's made-up room. Nothing here has run on a real device. The watch model is unknown, so watch sizes are proportions. That tiles can only use the system font comes from Google's guidance, not a test. Always-on-top without taking focus, pixel scaling at 175% and Hebrew fallback need a first build.

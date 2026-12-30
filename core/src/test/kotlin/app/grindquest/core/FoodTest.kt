@@ -28,6 +28,15 @@ class FoodTest {
 
     // A day
 
+    @Test fun `numbers that were put right are used from then on`() {
+        val q = quest()
+        val food = q.saveFood(Food("", "Oat bar", Macros(400.0, 8.0, 60.0, 14.0)))
+        q.eat(Helping(food, 50.0))
+        q.saveFood(food.copy(per100 = Macros(440.0, 10.0, 60.0, 16.0)))
+        q.eat(q.today().food.recent.single().what)
+        assertEquals(listOf(200, 220), q.today().food.today.eaten.map { it.what.kcal })
+    }
+
     @Test fun `a new install has an empty day and goals anyone could start from`() {
         val today = quest().food().today
         assertTrue(today.empty)

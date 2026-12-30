@@ -27,7 +27,12 @@ interface Theme {
 
     @Composable fun WatchGym(today: Today, actions: Actions)
 
+    @Composable fun WatchFood(today: Today, actions: Actions)
+
     @Composable fun WatchMore(today: Today, actions: Actions)
+
+    /** What stands under the camera while a barcode is looked for. */
+    @Composable fun Scan(sheet: ScanSheet)
 
     /** The PC reminder, [reminderWidth] x [reminderHeight]. */
     @Composable fun Reminder(today: Today, drank: () -> Unit, later: () -> Unit)

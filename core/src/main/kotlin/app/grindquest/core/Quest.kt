@@ -227,10 +227,16 @@ class Quest(
         // Two things logged at once keep their order.
         val last = synchronized(this) { index.food.on(date).lastOrNull()?.second?.time ?: 0L }
         val time = (if (date == dayOf(at)) at else millis(date, part.usual)).let { if (last - it in 0 until MINUTE) last + 1 else it }
-        val eaten = what.filter { it.grams > 0 }.mapIndexed { i, helping -> Eaten(date.toString(), part, time + i, helping.tidy()) }
+        val eaten = what.filter { it.grams > 0 }.mapIndexed { i, helping -> Eaten(date.toString(), part, time + i, newest(helping).tidy()) }
         if (eaten.isEmpty()) return
         val records = synchronized(this) { putAll(eaten.map { body("$EATEN${UUID.randomUUID()}", Eaten.serializer(), it) }) }
         announce(records, null)
+    }
+
+    /** A food whose numbers were put right since is logged with the right ones. */
+    private fun newest(helping: Helping): Helping {
+        val kept = synchronized(this) { index.food.foods[helping.food.id] } ?: return helping
+        return if (kept.weighed == helping.food.weighed) helping.copy(food = kept) else helping
     }
 
     fun eat(what: Helping, slot: Slot? = null, day: LocalDate? = null) = eat(listOf(what), slot, day)
@@ -260,12 +266,13 @@ class Quest(
         return synchronized(this) { index.food.foods.values.firstOrNull { it.barcode == code } }
     }
 
-    fun saveMeal(name: String, items: List<Helping>, id: String? = null) {
-        if (items.isEmpty()) return
+    /** Returns the id it is kept under. */
+    fun saveMeal(name: String, items: List<Helping>, id: String? = null): String {
         val key = id ?: UUID.randomUUID().toString().take(8)
         val made = synchronized(this) { index.food.meals[key]?.made } ?: now()
         val meal = SavedMeal(key, name.trim().take(40).ifEmpty { "Meal" }, items.take(30).map { it.tidy() }, made)
-        write("$MEAL$key", SavedMeal.serializer(), meal)
+        if (items.isNotEmpty()) write("$MEAL$key", SavedMeal.serializer(), meal)
+        return key
     }
 
     fun removeMeal(id: String) = delete("$MEAL$id")

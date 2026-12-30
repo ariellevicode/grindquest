@@ -21,7 +21,7 @@ data class Today(
     val food: FoodState,
 ) {
     val weekday: String get() = date.dayOfWeek.name.lowercase().replaceFirstChar(Char::uppercase)
-    val dateText: String get() = "${date.dayOfMonth} ${date.month.name.lowercase().replaceFirstChar(Char::uppercase)}"
+    val dateText: String get() = Text.date(date)
     val dateShort: String get() = Text.day(date)
     val clock: String get() = Text.clock(minute)
 }

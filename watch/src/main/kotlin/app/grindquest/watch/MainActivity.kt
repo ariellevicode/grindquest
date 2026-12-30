@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val today = quest.live(visit)
             val haptics = LocalHapticFeedback.current
-            val actions = remember { quest.actions { haptics.performHapticFeedback(HapticFeedbackType.LongPress) } }
+            val actions = remember { quest.actions(feel = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }) }
             // Asked when it first matters: the watch can only show that a rest is over with a yes.
             val training = today.gym.live != null
             LaunchedEffect(training) {

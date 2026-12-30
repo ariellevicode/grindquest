@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import app.grindquest.core.FoodDay
 import app.grindquest.core.Gear
 import app.grindquest.core.GymState
 import app.grindquest.core.Lift
@@ -213,20 +214,27 @@ internal fun rememberHold(step: () -> Unit): Triple<MutableInteractionSource, Bo
     return Triple(source, pressed) { if (!held) now(); held = false }
 }
 
-/** A number that can be tapped and typed over. Commas and points both work. */
+/** A number that can be tapped and typed over: the first digit takes the place of the old number. Commas and points both work. */
 @Composable
 internal fun NumberField(value: Double, label: String, style: TextStyle, modifier: Modifier, set: (Double) -> Unit) {
     var typed by remember { mutableStateOf<TextFieldValue?>(null) }
+    var fresh by remember { mutableStateOf(false) }
     val shown = typed ?: TextFieldValue(Text.kg(value))
     val focus = LocalFocusManager.current
     BasicTextField(
         shown,
         { new ->
-            val clean = new.text.replace(',', '.').filter { it.isDigit() || it == '.' }.take(6)
-            typed = new.copy(text = clean)
-            clean.toDoubleOrNull()?.let(set)
+            // The tap that opens the field also puts the cursor somewhere, which would undo that all of it is selected.
+            val opening = fresh && new.text == shown.text
+            fresh = false
+            if (!opening) {
+                val clean = new.text.replace(',', '.').filter { it.isDigit() || it == '.' }.take(6)
+                typed = new.copy(text = clean)
+                clean.toDoubleOrNull()?.let(set)
+            }
         },
         modifier.semantics { contentDescription = label }.onFocusChanged {
+            fresh = it.isFocused
             typed = if (it.isFocused) Text.kg(value).let { text -> TextFieldValue(text, TextRange(0, text.length)) } else null
         },
         textStyle = style, singleLine = true, cursorBrush = SolidColor(style.color),
@@ -308,7 +316,7 @@ private fun Edit(kit: Kit, gym: GymState, state: RoutineState, actions: Actions)
     fun save(plans: List<Plan>) = actions.gym { saveRoutine(routine.copy(plans = plans)) }
     fun change(plan: Plan) = save(routine.plans.map { if (it.lift == plan.lift) plan else it })
     kit.Group("Name") {
-        NameField(kit, routine.id, routine.name) { name -> actions.gym { saveRoutine(routine.copy(name = name)) } }
+        TypedName(kit, routine.id, routine.name, "Name of the routine") { name -> actions.gym { saveRoutine(routine.copy(name = name)) } }
     }
     kit.Group("Exercises") {
         state.items.forEachIndexed { i, (plan, lift) ->
@@ -338,9 +346,9 @@ private fun Edit(kit: Kit, gym: GymState, state: RoutineState, actions: Actions)
 
 /** Keeps what is typed apart from what is saved, so an emptied name doesn't jump back. */
 @Composable
-private fun NameField(kit: Kit, id: String, name: String, save: (String) -> Unit) {
+internal fun TypedName(kit: Kit, id: String, name: String, hint: String, save: (String) -> Unit) {
     var typed by rememberSaveable(id) { mutableStateOf(name) }
-    kit.Field(typed, "Name of the routine") { typed = it.take(40); if (it.isNotBlank()) save(it) }
+    kit.Field(typed, hint) { typed = it.take(40); if (it.isNotBlank()) save(it) }
 }
 
 @Composable
@@ -412,8 +420,10 @@ internal fun LiveEnd(kit: Kit, live: LiveState, form: Form, actions: Actions) {
 
 // Watch
 
-/** What each look draws on the watch's workout page. Everything is 260 units wide. */
+/** What each look draws on the watch's workout and food pages. Everything is 260 units wide. */
 internal interface WatchKit {
+    /** The top of the food page: what is left of the day and the protein to go. */
+    @Composable fun Food(day: FoodDay)
     @Composable fun Head(title: String, note: String)
     @Composable fun Choice(title: String, note: String, strong: Boolean, press: () -> Unit)
     /** One screen: the exercise, the set, both numbers and the button that logs it. */
