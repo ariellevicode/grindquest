@@ -1,5 +1,10 @@
 package app.grindquest.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -218,22 +223,24 @@ internal fun rememberHold(step: () -> Unit): Triple<MutableInteractionSource, Bo
 @Composable
 internal fun NumberField(value: Double, label: String, style: TextStyle, modifier: Modifier, set: (Double) -> Unit) {
     var typed by remember { mutableStateOf<TextFieldValue?>(null) }
+    // The tap that opens the field also puts the cursor somewhere, once or more. Until the next tap or key that is left out,
+    // or it would undo that all of the number is selected.
     var fresh by remember { mutableStateOf(false) }
     val shown = typed ?: TextFieldValue(Text.kg(value))
     val focus = LocalFocusManager.current
     BasicTextField(
         shown,
         { new ->
-            // The tap that opens the field also puts the cursor somewhere, which would undo that all of it is selected.
-            val opening = fresh && new.text == shown.text
-            fresh = false
-            if (!opening) {
+            if (!fresh || new.text != shown.text) {
+                fresh = false
                 val clean = new.text.replace(',', '.').filter { it.isDigit() || it == '.' }.take(6)
                 typed = new.copy(text = clean)
                 clean.toDoubleOrNull()?.let(set)
             }
         },
-        modifier.semantics { contentDescription = label }.onFocusChanged {
+        modifier.semantics { contentDescription = label }.pointerInput(Unit) {
+            awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); fresh = false }
+        }.onPreviewKeyEvent { fresh = false; false }.onFocusChanged {
             fresh = it.isFocused
             typed = if (it.isFocused) Text.kg(value).let { text -> TextFieldValue(text, TextRange(0, text.length)) } else null
         },
