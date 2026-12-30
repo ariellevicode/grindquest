@@ -11,6 +11,8 @@ data class Goals(
     val sleepMin: Int = 8 * 60,
     val wakeMin: Int = 7 * 60,
     val bedMin: Int = 23 * 60,
+    /** Days a week with a workout. */
+    val workouts: Int = 3,
 ) {
     fun tidy() = copy(
         waterMl = waterMl.coerceIn(500, 6000),
@@ -19,6 +21,7 @@ data class Goals(
         sleepMin = sleepMin.coerceIn(4 * 60, 12 * 60),
         wakeMin = Math.floorMod(wakeMin, DAY),
         bedMin = Math.floorMod(bedMin, DAY),
+        workouts = workouts.coerceIn(1, 7),
     )
 }
 

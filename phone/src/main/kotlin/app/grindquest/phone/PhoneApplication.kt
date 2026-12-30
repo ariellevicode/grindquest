@@ -8,6 +8,9 @@ class PhoneApplication : GrindApp() {
     lateinit var reminder: Reminder
         private set
 
+    override val screen = MainActivity::class.java
+    override val icon = R.drawable.ic_small
+
     override fun ready() {
         health = Health(this, quest)
         reminder = Reminder(this, quest)

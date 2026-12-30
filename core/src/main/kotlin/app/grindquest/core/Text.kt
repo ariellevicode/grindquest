@@ -41,4 +41,23 @@ object Text {
             else -> "${hoursLong(gap)} over ${hours(goal)}"
         }
     }
+
+    /** 57.5 */
+    fun kg(value: Double): String = String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+
+    /** "60 × 8", or "12 reps" when nothing was added to the body's own weight */
+    fun set(kg: Double, reps: Int): String = if (kg == 0.0) "$reps reps" else "${kg(kg)} × $reps"
+
+    fun sets(count: Int): String = if (count == 1) "1 set" else "$count sets"
+
+    /** 1:24, or 1:02:09 past an hour. Counting down, a part of a second still counts as one. */
+    fun timer(millis: Long, down: Boolean = false): String {
+        val s = (if (down) millis + 999 else millis).coerceAtLeast(0) / 1000
+        val rest = "${(s % 60).toString().padStart(2, '0')}"
+        return if (s >= 3600) "${s / 3600}:${(s / 60 % 60).toString().padStart(2, '0')}:$rest" else "${s / 60}:$rest"
+    }
+
+    /** 24 Dec */
+    fun day(date: java.time.LocalDate): String =
+        "${date.dayOfMonth} ${date.month.name.take(3).lowercase().replaceFirstChar(Char::uppercase)}"
 }

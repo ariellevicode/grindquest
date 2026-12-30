@@ -2,7 +2,11 @@
 
 Healthy habits as a quest, on your phone, your watch and your PC.
 
-**First build:** water and supplements in one tap, reminders to drink that spread a day's water evenly, steps and sleep from Samsung Health, and three looks to switch between: Trail, Scoreboard and Day line.
+**What it does:** water and supplements in one tap, reminders to drink that spread a day's water evenly, steps and sleep from Samsung Health, and three looks to switch between: Trail, Scoreboard and Day line.
+
+**Workouts:** make routines, log sets on the phone, the watch or the PC, and see what you lifted last time for each set. A rest timer starts after every set and tells you when it's over. A finished workout counts toward the week's exercise goal. It all works offline, and phone and watch show the same workout. The two routines that come with it are examples to start from.
+
+On the watch, swipe up: water first, then the workout, then steps, sleep and supplements.
 
 ## 1. Your own signing key, once
 
@@ -38,9 +42,9 @@ irm https://raw.githubusercontent.com/ariellevicode/grindquest/main/tools/instal
 
 | Module | What it is |
 | --- | --- |
-| `core` | Everything the app knows and decides, without a screen: logging, the water plan, sleep, sync. Tested. |
+| `core` | Everything the app knows and decides, without a screen: logging, the water plan, workouts, sleep, sync. Tested. |
 | `ui` | All screens in all three looks, shared by the phone, the watch and the PC. |
-| `android-common` | What phone and watch share: storage and their direct sync. |
+| `android-common` | What phone and watch share: storage, their direct sync and the rest alarm. |
 | `phone`, `watch`, `desktop` | One small app each. |
 
 Everything is stored on the device itself. Phone and watch keep each other up to date directly. The PC keeps its own data for now: an online store plugs in as another `SyncPeer`.
@@ -49,6 +53,7 @@ Look and colours are described in [docs/design/themes.md](docs/design/themes.md)
 
 ```
 ./gradlew :core:test            tests, no Android needed
+./gradlew :ui:desktopTest       whole workouts on every screen in every look
 ./gradlew :desktop:run          the PC app
 ./gradlew :phone:assembleRelease :watch:assembleRelease
 ```
