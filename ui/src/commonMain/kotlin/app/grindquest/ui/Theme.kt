@@ -13,7 +13,7 @@ interface Theme {
     val ground: Color
     val accent: Color
     /** True when the clock and the battery stand on something dark. */
-    fun darkTop(tab: Tab): Boolean
+    fun darkTop(tab: Tab, page: String): Boolean
     /** The same for the bar at the bottom. */
     val darkBottom: Boolean
 

@@ -26,7 +26,7 @@ fun PhoneApp(state: AppState, actions: Actions, onTab: (Tab) -> Unit, bars: Bars
     val theme = themeOf(state.today.look)
     BoxWithConstraints(Modifier.fillMaxSize().background(theme.ground)) {
         val factor = (maxWidth / 360.dp).coerceAtMost(1f)
-        Scaled(factor) { theme.Phone(state, actions, onTab, Bars(bars.top / factor, bars.bottom / factor)) }
+        Scaled(factor) { theme.Phone(state, actions, onTab, Bars(bars.top / factor, bars.bottom / factor, bars.typing)) }
     }
 }
 

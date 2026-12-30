@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
             val actions = remember { quest.actions({ haptics.performHapticFeedback(HapticFeedbackType.LongPress) }, { scan.launch(Intent(this, ScanActivity::class.java)) }) { page = it } }
 
             val theme = themeOf(today.look)
-            val dark = theme.darkTop(tab)
+            val dark = theme.darkTop(tab, page)
             LaunchedEffect(dark, theme) {
                 enableEdgeToEdge(bar(dark), bar(theme.darkBottom))
                 if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
                     ),
                     actions,
                     onTab = { if (it == tab) page = GymPage.HOME; tab = it },
-                    bars = Bars(top, maxOf(bottom, keyboard)),
+                    bars = Bars(top, maxOf(bottom, keyboard), typing = keyboard > bottom),
                 )
             }
         }

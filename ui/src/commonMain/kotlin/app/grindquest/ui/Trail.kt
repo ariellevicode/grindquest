@@ -86,7 +86,7 @@ internal object TrailTheme : Theme {
     override val ground = Grass
     override val accent = Red
     override val darkBottom = true
-    override fun darkTop(tab: Tab) = tab != Tab.Home && tab != Tab.Food
+    override fun darkTop(tab: Tab, page: String) = tab != Tab.Home && (tab != Tab.Food || FoodPage.of(page).kind != FoodPage.Kind.Day)
     override val reminderWidth = 376
     override val reminderHeight = 190
 
@@ -244,7 +244,8 @@ internal object TrailTheme : Theme {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 3.dp).padding(bottom = bars.bottom).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (bars.typing) Spacer(Modifier.height(bars.bottom))
+            else Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 3.dp).padding(bottom = bars.bottom).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tab.entries.forEach { tab -> NavTab(tab, tab == state.tab, Modifier.weight(1f), White, Ink, NavOff, 20) { onTab(tab) } }
             }
         }

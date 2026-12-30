@@ -71,7 +71,7 @@ internal object ScoreboardTheme : Theme {
     override val ground = White
     override val accent = Hot
     override val darkBottom = false
-    override fun darkTop(tab: Tab) = false
+    override fun darkTop(tab: Tab, page: String) = false
     override val reminderWidth = 380
     override val reminderHeight = 180
 
@@ -165,7 +165,8 @@ internal object ScoreboardTheme : Theme {
                     Tab.Settings -> Page(16.dp) { SettingsRows(Parts, state, actions) }
                 }
             }
-            Row(Modifier.fillMaxWidth().background(White).drawBehind { drawRect(Ink, size = Size(size.width, rule.toPx())) }) {
+            if (bars.typing) Spacer(Modifier.height(bars.bottom))
+            else Row(Modifier.fillMaxWidth().background(White).drawBehind { drawRect(Ink, size = Size(size.width, rule.toPx())) }) {
                 Tab.entries.forEach { tab ->
                     val on = tab == state.tab
                     Box(

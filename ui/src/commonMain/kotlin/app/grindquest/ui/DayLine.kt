@@ -88,7 +88,7 @@ internal object DayLineTheme : Theme {
     override val ground = Ground
     override val accent = Apricot
     override val darkBottom = true
-    override fun darkTop(tab: Tab) = true
+    override fun darkTop(tab: Tab, page: String) = true
     override val reminderWidth = 368
     override val reminderHeight = 168
 
@@ -184,7 +184,8 @@ internal object DayLineTheme : Theme {
                     Tab.Settings -> Page(16.dp) { SettingsRows(Parts, state, actions) }
                 }
             }
-            Row(Modifier.fillMaxWidth().background(Bar).padding(bottom = bars.bottom).height(60.dp)) {
+            if (bars.typing) Spacer(Modifier.height(bars.bottom))
+            else Row(Modifier.fillMaxWidth().background(Bar).padding(bottom = bars.bottom).height(60.dp)) {
                 Tab.entries.forEach { tab ->
                     val color = if (tab == state.tab) Light else Rest
                     Box(Modifier.weight(1f).fillMaxHeight().tab(tab == state.tab) { onTab(tab) }) {

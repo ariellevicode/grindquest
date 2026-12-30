@@ -35,7 +35,8 @@ write() {
   [ -n "$box" ] || fail "there is no field called $1"
   local text="$2"; set -- $box
   adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 1
-  adb shell input text "${text// /%s}"; sleep 1; adb shell input keyevent KEYCODE_ESCAPE; sleep 1
+  adb shell input text "${text// /%s}"; sleep 2
+  grep -q 'mInputShown=true' <<< "$(adb shell dumpsys input_method)" && adb shell input keyevent KEYCODE_BACK; sleep 1
 }
 open() { adb shell am start -W -n "app.grindquest/app.grindquest.$kind.MainActivity" > /dev/null; sleep 5; }
 # While a rest counts down Android can't describe the screen, so its button is pressed by place.

@@ -95,8 +95,8 @@ data class AppState(
     val finder: FoodFinder? = null,
 )
 
-/** Space the system bars take, so a look can draw behind them. */
-data class Bars(val top: Dp = 0.dp, val bottom: Dp = 0.dp)
+/** Space the system bars take, so a look can draw behind them. While someone is [typing] the keyboard is the bottom one, and the tabs make room for it. */
+data class Bars(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val typing: Boolean = false)
 
 /** The layouts hold a little large text; past that they scale as a whole with the display size. */
 @Composable
