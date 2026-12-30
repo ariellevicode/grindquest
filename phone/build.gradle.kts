@@ -51,6 +51,7 @@ dependencies {
     implementation(libs.work)
     implementation(libs.camera.camera2)
     implementation(libs.camera.view)
+    implementation(libs.listenablefuture) // The camera says it is ready with one, and leaves it out of its own list.
     // Reads the barcode on the phone itself. Google's own reader is heavier and reports its use to Google.
     implementation(libs.zxing)
     testImplementation(libs.junit)
