@@ -108,59 +108,22 @@ if [ "$kind" = phone ]; then
   see '0\.5'
   shot 6-after-restart
 
-  # A whole workout.
-  tap 'Workout"' tail
-  see 'Routines'
-  shot 7-workout
-  tap 'Start"'
-  see 'Set done'
-  tap 'More kg'
-  see '"22\.5'
-  shot 8-first-set
-  tap 'Set done'
-  shot 9-rest
-  rest_alarm
-  adb shell cmd statusbar expand-notifications; sleep 2; shot 10-rest-over
-  tap 'Rest is over'
-  see 'Set done'
-  shot 11-second-set
-  # The same workout in the other two looks.
-  for look in Scoreboard 'Day line' Trail; do
-    tap 'Settings"' tail; reach "$look\""; tap "$look\""; tap 'Workout"' tail
-    see 'Set done|Finish set|start rest'
-    [ "$look" = Trail ] || shot "12-$(tr -d ' ' <<< "$look")"
-  done
-  adb shell am force-stop app.grindquest; open
-  tap 'Workout"' tail
-  for set in $(seq 2 12); do
-    reach 'Set done'; tap 'Set done'
-    [ "$set" = 12 ] || skip
-  done
-  reach 'Finish workout'; shot 13-all-done
-  tap 'Finish workout'
-  see '1 of 3 this week'
-  adb shell am force-stop app.grindquest; open
-  tap 'Workout"' tail
-  see '1 of 3 this week'
-  shot 14-after-workout
-  reach '.*12 sets'
-
   # A day of food, with made-up foods. First one by its barcode, which has to be typed in once.
   tap 'Food"' tail
-  see 'Food'; shot 15-food
+  see 'Food'; shot 7-food
   reach 'Add to lunch'; tap 'Add to lunch'
   tap 'Scan"'
   see 'permission_allow_foreground_only_button'; tap 'While using the app'
-  shot 16-camera
+  shot 8-camera
   see 'From the label'
   has 'The shop printed this barcode' || fail "the barcode wasn't read right"
-  shot 17-label
+  shot 9-label
   write 'Name' 'Sample cheese'
   reach 'Energy'; write 'Energy' 100; write 'Protein' 11; write 'Carbs' 2; write 'Fat' 5
   reach 'Save it'; tap 'Save it'
   see 'Goes to'
   write 'Amount' 250
-  see '250 kcal'; shot 18-how-much
+  see '"28 g"'; shot 10-how-much
   reach 'Add"'; tap 'Add"'
   see '250 kcal so far'
   # The second time the camera is enough.
@@ -180,17 +143,54 @@ if [ "$kind" = phone ]; then
   write 'Search' qqqq
   for _ in $(seq 25); do has 'Getting the food list' || break; sleep 3; done
   if has 'Nothing has that name'; then echo "The food list arrived in the emulator."; else echo "The food list did NOT arrive: $(words)"; fi
-  shot 19-search
+  shot 11-search
   tap 'Done"'
   reach 'Add to dinner'; tap 'Add to dinner'; see 'My lunch'; tap 'Add"'; see '460 kcal so far'; tap 'Done"'
-  see '920'; shot 20-food-day
+  see '920'; shot 12-food-day
   adb shell am force-stop app.grindquest; open
   tap 'Food"' tail; see '920'
   for look in Scoreboard 'Day line' Trail; do
     tap 'Settings"' tail; reach "$look\""; tap "$look\""; tap 'Food"' tail
-    see '920'; shot "21-food-$(tr -d ' ' <<< "$look")"
-    tap '(Trail|Today|Day)"' tail; sleep 1; shot "22-home-$(tr -d ' ' <<< "$look")"
+    see '920'; shot "13-food-$(tr -d ' ' <<< "$look")"
+    tap '(Trail|Today|Day)"' tail; sleep 1; shot "14-home-$(tr -d ' ' <<< "$look")"
   done
+
+  # A whole workout.
+  tap 'Workout"' tail
+  see 'Routines'
+  shot 15-workout
+  tap 'Start"'
+  see 'Set done'
+  tap 'More kg'
+  see '"22\.5'
+  shot 16-first-set
+  tap 'Set done'
+  shot 17-rest
+  rest_alarm
+  adb shell cmd statusbar expand-notifications; sleep 2; shot 18-rest-over
+  tap 'Rest is over'
+  see 'Set done'
+  shot 19-second-set
+  # The same workout in the other two looks.
+  for look in Scoreboard 'Day line' Trail; do
+    tap 'Settings"' tail; reach "$look\""; tap "$look\""; tap 'Workout"' tail
+    see 'Set done|Finish set|start rest'
+    [ "$look" = Trail ] || shot "20-$(tr -d ' ' <<< "$look")"
+  done
+  adb shell am force-stop app.grindquest; open
+  tap 'Workout"' tail
+  for set in $(seq 2 12); do
+    reach 'Set done'; tap 'Set done'
+    [ "$set" = 12 ] || skip
+  done
+  reach 'Finish workout'; shot 21-all-done
+  tap 'Finish workout'
+  see '1 of 3 this week'
+  adb shell am force-stop app.grindquest; open
+  tap 'Workout"' tail
+  see '1 of 3 this week'
+  shot 22-after-workout
+  reach '.*12 sets'
 else
   shot 1-water
   see '\+250 ml'
