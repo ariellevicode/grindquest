@@ -27,8 +27,12 @@ tap() {
 }
 see() { for _ in 1 2 3 4 5 6 7 8; do has "$1" && return 0; sleep 2; done; fail "the screen never showed $1"; }
 gone() { for _ in 1 2 3 4; do has "$1" || return 0; sleep 2; done; fail "the screen kept showing $1"; }
-# Scrolls down until it shows. Not for the watch, where a swipe goes to the next page.
-reach() { for _ in 1 2 3 4 5 6; do has "(text|content-desc)=\"$1" && return 0; adb shell input swipe 540 1500 540 900 300; sleep 1; done; fail "nothing further down says $1"; }
+# Scrolls down until it shows. How far one swipe goes depends on how busy the machine is, so there are plenty of them, and it
+# looks once more after the last. Not for the watch, where a swipe goes to the next page.
+reach() {
+  for _ in $(seq 15); do has "(text|content-desc)=\"$1" && return 0; adb shell input swipe 540 1500 540 900 300; sleep 1; done
+  has "(text|content-desc)=\"$1" || fail "nothing further down says $1"
+}
 # Types into the field with this name and puts the keyboard away.
 write() {
   local box; box="$(screen | tr '>' '\n' | grep "content-desc=\"$1" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
