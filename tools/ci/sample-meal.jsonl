@@ -1,0 +1,1 @@
+{"key":"set/meal/sample","at":1767000000000,"by":"sample","body":{"id":"sample","name":"Rice and chicken","items":[{"food":{"id":"c","name":"Chicken","per100":{"kcal":165.0,"protein":31.0,"carbs":0.0,"fat":3.6}},"grams":200.0},{"food":{"id":"r","name":"Rice","per100":{"kcal":130.0,"protein":2.7,"carbs":28.2,"fat":0.3}},"grams":150.0}],"made":1767000000000}}

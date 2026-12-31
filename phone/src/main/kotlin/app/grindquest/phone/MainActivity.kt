@@ -42,6 +42,7 @@ import app.grindquest.core.Text
 import app.grindquest.ui.AppState
 import app.grindquest.ui.Bars
 import app.grindquest.ui.Extra
+import app.grindquest.ui.FoodPage
 import app.grindquest.ui.GymPage
 import app.grindquest.ui.LocalFonts
 import app.grindquest.ui.PhoneApp
@@ -64,6 +65,10 @@ class MainActivity : ComponentActivity() {
         app.quest.setLocal(ASKED_HEALTH, true)
         lifecycleScope.launch { app.health.refresh() }
     }
+
+    /** What the camera read, until the screen has it. */
+    private var scanned by mutableStateOf<String?>(null)
+    private val scan = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { scanned = it.data?.getStringExtra(ScanActivity.CODE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -91,16 +96,25 @@ class MainActivity : ComponentActivity() {
             var tab by rememberSaveable { mutableStateOf(Tab.Home) }
             var page by rememberSaveable { mutableStateOf(GymPage.HOME) }
             val haptics = LocalHapticFeedback.current
-            val actions = remember { quest.actions({ haptics.performHapticFeedback(HapticFeedbackType.LongPress) }, { page = it }) }
+            val actions = remember { quest.actions({ haptics.performHapticFeedback(HapticFeedbackType.LongPress) }, { scan.launch(Intent(this, ScanActivity::class.java)) }) { page = it } }
 
             val theme = themeOf(today.look)
-            val dark = theme.darkTop(tab)
+            val dark = theme.darkTop(tab, page)
             LaunchedEffect(dark, theme) {
                 enableEdgeToEdge(bar(dark), bar(theme.darkBottom))
                 if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }
             LaunchedEffect(toWorkout) { if (toWorkout > 0) { tab = Tab.Workout; page = GymPage.HOME } }
-            BackHandler(tab != Tab.Home) { if (tab == Tab.Workout && page != GymPage.HOME) page = GymPage.back(page) else tab = Tab.Home }
+            LaunchedEffect(scanned) {
+                scanned?.let { page = FoodPage.of(page).copy(kind = FoodPage.Kind.Code, about = it).toString() }
+                scanned = null
+            }
+            BackHandler(tab != Tab.Home) {
+                val food = FoodPage.of(page).previous
+                if (tab == Tab.Food && food != null) page = food.toString()
+                else if (tab == Tab.Workout && page != GymPage.HOME) page = GymPage.back(page)
+                else tab = Tab.Home
+            }
 
             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -118,10 +132,11 @@ class MainActivity : ComponentActivity() {
                         sleepHint = if (connected) "No sleep data yet" else "Set up in Settings",
                         lookNote = "The watch follows. The PC keeps its own choice for now.",
                         version = BuildConfig.VERSION_NAME,
+                        finder = app.finder,
                     ),
                     actions,
                     onTab = { if (it == tab) page = GymPage.HOME; tab = it },
-                    bars = Bars(top, maxOf(bottom, keyboard)),
+                    bars = Bars(top, maxOf(bottom, keyboard), typing = keyboard > bottom),
                 )
             }
         }

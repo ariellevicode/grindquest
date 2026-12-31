@@ -29,6 +29,15 @@ see() { for _ in 1 2 3 4 5 6 7 8; do has "$1" && return 0; sleep 2; done; fail "
 gone() { for _ in 1 2 3 4; do has "$1" || return 0; sleep 2; done; fail "the screen kept showing $1"; }
 # Scrolls down until it shows. Not for the watch, where a swipe goes to the next page.
 reach() { for _ in 1 2 3 4 5 6; do has "(text|content-desc)=\"$1" && return 0; adb shell input swipe 540 1500 540 900 300; sleep 1; done; fail "nothing further down says $1"; }
+# Types into the field with this name and puts the keyboard away.
+write() {
+  local box; box="$(screen | tr '>' '\n' | grep "content-desc=\"$1" | head -1 | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')"
+  [ -n "$box" ] || fail "there is no field called $1"
+  local text="$2"; set -- $box
+  adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 1
+  adb shell input text "${text// /%s}"; sleep 2
+  grep -q 'mInputShown=true' <<< "$(adb shell dumpsys input_method)" && adb shell input keyevent KEYCODE_BACK; sleep 1
+}
 open() { adb shell am start -W -n "app.grindquest/app.grindquest.$kind.MainActivity" > /dev/null; sleep 5; }
 # While a rest counts down Android can't describe the screen, so its button is pressed by place.
 skip() {
@@ -48,7 +57,16 @@ rest_alarm() {
 
 sdkmanager --install emulator "$image" < /dev/null > sdk.log 2>&1 || { tail -20 sdk.log; exit 1; }
 echo no | avdmanager create avd -n test -k "$image" -d "$device" --force > /dev/null || exit 1
-emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+camera=none
+if [ "$kind" = phone ]; then
+  # The phone's camera looks into a made-up room, where a barcode now hangs right in front of it. The code is one that shops
+  # print themselves, so nothing is looked up.
+  camera=virtualscene; room="$sdk/emulator/resources"
+  python3 tools/ci/barcode.py 2000000000008 "$room/barcode.png" || exit 1
+  printf '\nposter barcode\nsize 1 1\nposition 0 0 -1.6\nrotation 0 0 0\ndefault barcode.png\n' >> "$room/Toren1BD.posters"
+  cat "$room/Toren1BD.posters"
+fi
+emulator -avd test -camera-back $camera -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
 emulator=$!
 sleep 5; kill -0 $emulator 2>/dev/null || { tail -30 emulator.log; exit 1; }
 timeout 300 adb wait-for-device || { tail -30 emulator.log; exit 1; }
@@ -90,27 +108,74 @@ if [ "$kind" = phone ]; then
   see '0\.5'
   shot 6-after-restart
 
+  # A day of food, with made-up foods. First one by its barcode, which has to be typed in once.
+  tap 'Food"' tail
+  see 'Food'; shot 7-food
+  reach 'Add to lunch'; tap 'Add to lunch'
+  tap 'Scan"'
+  see 'permission_allow_foreground_only_button'; tap 'While using the app'
+  shot 8-camera
+  see 'From the label'
+  has 'The shop printed this barcode' || fail "the barcode wasn't read right"
+  shot 9-label
+  write 'Name' 'Sample cheese'
+  reach 'Energy'; write 'Energy' 100; write 'Protein' 11; write 'Carbs' 2; write 'Fat' 5
+  reach 'Save it'; tap 'Save it'
+  see 'Goes to'
+  write 'Amount' 250
+  see '"28 g"'; shot 10-how-much
+  reach 'Add"'; tap 'Add"'
+  see '250 kcal so far'
+  # The second time the camera is enough.
+  tap 'Scan"'; see 'Goes to'; has 'Sample cheese' || fail "the barcode wasn't known the second time"
+  reach 'Add"'; tap 'Cancel"'
+  tap 'New food'
+  write 'Name' 'Sample soup'
+  tap 'One portion'
+  reach 'Energy'; write 'Energy' 210
+  reach 'Save it'; tap 'Save it'
+  see 'Goes to'; reach 'Add"'; tap 'Add"'
+  see '460 kcal so far'
+  reach 'Save this as a meal'; tap 'Save this as a meal'
+  see 'Name of the meal'; reach 'Done"'; tap 'Done"'
+  see '460 kcal so far'
+  # Whether the ministry's list arrived. Its site has its own bad days, so this only says how it went.
+  write 'Search' qqqq
+  for _ in $(seq 25); do has 'Getting the food list' || break; sleep 3; done
+  if has 'Nothing has that name'; then echo "The food list arrived in the emulator."; else echo "The food list did NOT arrive: $(words)"; fi
+  shot 11-search
+  tap 'Done"'
+  reach 'Add to dinner'; tap 'Add to dinner'; see 'My lunch'; tap 'Add"'; see '460 kcal so far'; tap 'Done"'
+  see '920'; shot 12-food-day
+  adb shell am force-stop app.grindquest; open
+  tap 'Food"' tail; see '920'
+  for look in Scoreboard 'Day line' Trail; do
+    tap 'Settings"' tail; reach "$look\""; tap "$look\""; tap 'Food"' tail
+    see '920'; shot "13-food-$(tr -d ' ' <<< "$look")"
+    tap '(Trail|Today|Day)"' tail; sleep 1; shot "14-home-$(tr -d ' ' <<< "$look")"
+  done
+
   # A whole workout.
   tap 'Workout"' tail
   see 'Routines'
-  shot 7-workout
+  shot 15-workout
   tap 'Start"'
   see 'Set done'
   tap 'More kg'
   see '"22\.5'
-  shot 8-first-set
+  shot 16-first-set
   tap 'Set done'
-  shot 9-rest
+  shot 17-rest
   rest_alarm
-  adb shell cmd statusbar expand-notifications; sleep 2; shot 10-rest-over
+  adb shell cmd statusbar expand-notifications; sleep 2; shot 18-rest-over
   tap 'Rest is over'
   see 'Set done'
-  shot 11-second-set
+  shot 19-second-set
   # The same workout in the other two looks.
   for look in Scoreboard 'Day line' Trail; do
     tap 'Settings"' tail; reach "$look\""; tap "$look\""; tap 'Workout"' tail
     see 'Set done|Finish set|start rest'
-    [ "$look" = Trail ] || shot "12-$(tr -d ' ' <<< "$look")"
+    [ "$look" = Trail ] || shot "20-$(tr -d ' ' <<< "$look")"
   done
   adb shell am force-stop app.grindquest; open
   tap 'Workout"' tail
@@ -118,13 +183,13 @@ if [ "$kind" = phone ]; then
     reach 'Set done'; tap 'Set done'
     [ "$set" = 12 ] || skip
   done
-  reach 'Finish workout'; shot 13-all-done
+  reach 'Finish workout'; shot 21-all-done
   tap 'Finish workout'
   see '1 of 3 this week'
   adb shell am force-stop app.grindquest; open
   tap 'Workout"' tail
   see '1 of 3 this week'
-  shot 14-after-workout
+  shot 22-after-workout
   reach '.*12 sets'
 else
   shot 1-water
@@ -155,11 +220,23 @@ else
   see '1 of 3 this week'
   shot 9-after-workout
 
-  adb shell input swipe 200 330 200 80 200; sleep 2; shot 10-more
+  # Food. The meal is put where one from the phone would arrive.
+  adb shell input swipe 200 330 200 80 200; sleep 2; shot 10-no-food
+  see 'Nothing to pick yet'
+  adb shell am force-stop app.grindquest
+  adb push tools/ci/sample-meal.jsonl /data/local/tmp/meal > /dev/null
+  adb shell 'cat /data/local/tmp/meal >> /data/data/app.grindquest/files/journal.jsonl' || fail "the meal couldn't be put on the watch"
+  open; for _ in 1 2; do adb shell input swipe 200 330 200 80 200; sleep 2; done
+  see 'Rice and chicken'; shot 11-food
+  tap 'Rice and chicken'; see 'Take back'; see '525'; shot 12-food-logged
+  tap 'Take back'; see 'text="–"'; tap 'Rice and chicken'; see '525'
+  # Two more swipes: the page is taller than the watch, so the first ones may only scroll it.
+  for _ in 1 2 3 4 5 6; do has 'steps|Steps' && break; adb shell input swipe 200 330 200 80 200; sleep 2; done
+  shot 13-more
   adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile \
     --ecn component app.grindquest/app.grindquest.watch.WaterTile; sleep 4
   adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0; sleep 5
-  shot 11-tile
+  shot 14-tile
 fi
 if adb logcat -d | grep -A25 'FATAL EXCEPTION'; then fail "the app crashed"; fi
 adb install -r "$apk" > /dev/null || fail "the same version didn't install over itself"

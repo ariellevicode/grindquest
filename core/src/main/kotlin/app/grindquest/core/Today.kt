@@ -18,9 +18,10 @@ data class Today(
     val coming: List<Event>,
     val week: List<DayMark>,
     val gym: GymState,
+    val food: FoodState,
 ) {
     val weekday: String get() = date.dayOfWeek.name.lowercase().replaceFirstChar(Char::uppercase)
-    val dateText: String get() = "${date.dayOfMonth} ${date.month.name.lowercase().replaceFirstChar(Char::uppercase)}"
+    val dateText: String get() = Text.date(date)
     val dateShort: String get() = Text.day(date)
     val clock: String get() = Text.clock(minute)
 }
@@ -86,7 +87,7 @@ data class SupplementState(val id: String, val name: String, val takenAt: Int?) 
     val note: String get() = takenAt?.let { "taken ${Text.clock(it)}" } ?: "not taken yet"
 }
 
-enum class EventKind { Woke, Supplement, Water, Workout, WindDown, Bed }
+enum class EventKind { Woke, Supplement, Water, Food, Workout, WindDown, Bed }
 
 data class Event(val minute: Int, val kind: EventKind, val title: String, val note: String = "") {
     val time: String get() = Text.clock(minute)

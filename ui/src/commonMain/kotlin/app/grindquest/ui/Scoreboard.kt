@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -42,17 +43,21 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.grindquest.core.FoodDay
 import app.grindquest.core.GymState
 import app.grindquest.core.LiveState
 import app.grindquest.core.Look
+import app.grindquest.core.Macros
 import app.grindquest.core.Rest
 import app.grindquest.core.SetState
 import app.grindquest.core.SleepState
 import app.grindquest.core.SupplementState
 import app.grindquest.core.Text
 import app.grindquest.core.Today
+import kotlin.math.roundToInt
 
 /** White and vermilion. Every goal is a strip that fills as the day goes and turns black when done. */
 internal object ScoreboardTheme : Theme {
@@ -66,7 +71,7 @@ internal object ScoreboardTheme : Theme {
     override val ground = White
     override val accent = Hot
     override val darkBottom = false
-    override fun darkTop(tab: Tab) = false
+    override fun darkTop(tab: Tab, page: String) = false
     override val reminderWidth = 380
     override val reminderHeight = 180
 
@@ -133,17 +138,18 @@ internal object ScoreboardTheme : Theme {
                 val title = when (state.tab) {
                     Tab.Home -> today.weekday
                     Tab.Workout -> gymTitle(state)
+                    Tab.Food -> foodTitle(state)
                     Tab.Sleep -> "Sleep"
                     Tab.Settings -> if (today.needsSetup) "Set your goals" else "Settings"
                 }
                 val live = today.gym.live
                 Put(title, 16.dp, 40.dp, big(30), room = 220.dp)
-                Put(if (state.tab != Tab.Workout) today.dateText else if (live == null) today.gym.note else elapsed(live.start), 16.dp, 40.dp, small(22, Muted), Side.End)
+                Put(if (state.tab == Tab.Food) Text.date(foodDay(state).date) else if (state.tab != Tab.Workout) today.dateText else if (live == null) today.gym.note else elapsed(live.start), 16.dp, 40.dp, small(22, Muted), Side.End)
                 Box(Modifier.fillMaxWidth().height(rule).align(Alignment.BottomCenter).background(Ink))
             }
             Box(Modifier.weight(1f)) {
                 when (state.tab) {
-                    Tab.Home -> Home(state, actions)
+                    Tab.Home -> Home(state, actions) { onTab(Tab.Food) }
                     Tab.Workout -> {
                         val live = today.gym.live
                         if (live != null && training(state)) {
@@ -154,11 +160,13 @@ internal object ScoreboardTheme : Theme {
                             }
                         } else Page(16.dp) { GymRows(Parts, state, actions) }
                     }
+                    Tab.Food -> if (atFoodDay(state)) Tall { Food(FoodNav(state, actions)) } else Page(16.dp) { FoodRows(Parts, state, actions) }
                     Tab.Sleep -> Tall { SleepView(state) }
                     Tab.Settings -> Page(16.dp) { SettingsRows(Parts, state, actions) }
                 }
             }
-            Row(Modifier.fillMaxWidth().background(White).drawBehind { drawRect(Ink, size = Size(size.width, rule.toPx())) }) {
+            if (bars.typing) Spacer(Modifier.height(bars.bottom))
+            else Row(Modifier.fillMaxWidth().background(White).drawBehind { drawRect(Ink, size = Size(size.width, rule.toPx())) }) {
                 Tab.entries.forEach { tab ->
                     val on = tab == state.tab
                     Box(
@@ -173,17 +181,18 @@ internal object ScoreboardTheme : Theme {
     private fun tabName(tab: Tab) = when (tab) {
         Tab.Home -> Look.Scoreboard.home
         Tab.Workout -> "Workout"
+        Tab.Food -> "Food"
         Tab.Sleep -> "Sleep"
         Tab.Settings -> "Settings"
     }
 
     @Composable
-    private fun Home(state: AppState, actions: Actions) = Tall { room ->
+    private fun Home(state: AppState, actions: Actions, toFood: () -> Unit) = Tall { room ->
         val today = state.today
         val extra = (56 * today.supplements.size).dp
-        val free = maxOf(room - extra, 470.dp)
-        val tall = free * 0.46f
-        val rest = (free - tall) / 2
+        val free = maxOf(room - extra, 560.dp)
+        val tall = free * 0.4f
+        val rest = (free - tall) / 3
         val water = today.water
         Strip(Modifier.fillMaxWidth().height(tall), water.fraction, water.done) { ink ->
             Put(water.amount, 10.dp, tall - 58.dp, big(minOf(tall.value * 0.88f, 230f), ink, -4.0), room = 216.dp)
@@ -197,8 +206,18 @@ internal object ScoreboardTheme : Theme {
                 27, if (water.done) White else Ink, if (water.done) Ink else White, actions.drink,
             )
         }
-        val number = minOf(rest.value * 0.72f, 104f)
-        val at = rest - 47.dp
+        val number = minOf(rest.value * 0.66f, 104f)
+        val at = rest - 45.dp
+        val food = today.food.today
+        Strip(Modifier.fillMaxWidth().height(rest).press("Open food", onClick = toFood), food.fraction, food.total.kcal >= food.goals.kcal) { ink ->
+            Put(if (food.empty) "–" else food.amount, 14.dp, at, big(number, ink), room = 190.dp)
+            if (!food.empty) {
+                Put("Protein  ${food.protein.grams} g", 216.dp, at - 26.dp, big(20, ink), room = 130.dp)
+                Put(food.protein.note, 216.dp, at - 2.dp, small(19, ink), room = 130.dp)
+            }
+            Put("Food", 16.dp, rest - 14.dp, big(22, ink))
+            Put(if (food.empty) "Nothing eaten yet" else "of ${food.goal} kcal", 16.dp, rest - 14.dp, small(19, ink), Side.End, 260.dp)
+        }
         Strip(Modifier.fillMaxWidth().height(rest), today.steps.fraction, today.steps.done) { ink ->
             Put(today.steps.total?.let(Text::number) ?: "–", 14.dp, at, big(number, ink))
             Put("Steps", 16.dp, rest - 14.dp, big(22, ink))
@@ -381,7 +400,85 @@ internal object ScoreboardTheme : Theme {
         }
     }
 
+    // Food
+
+    @Composable
+    private fun Food(nav: FoodNav) {
+        Turns(nav)
+        Totals(nav.day)
+        Meals(nav)
+        Spacer(Modifier.height(16.dp))
+    }
+
+    @Composable
+    private fun Turns(nav: FoodNav) = Row(
+        Modifier.fillMaxWidth().height(60.dp).drawBehind { drawRect(Ink, Offset(0f, size.height - rule.toPx()), Size(size.width, rule.toPx())) }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Turn("‹", "The day before", nav.earlier)
+        BasicText(nav.day.label, Modifier.weight(1f), big(26).copy(textAlign = TextAlign.Center), maxLines = 1)
+        Turn("›", "The day after", nav.later)
+    }
+
+    @Composable
+    private fun Turn(sign: String, label: String, go: (() -> Unit)?) =
+        if (go == null) Spacer(Modifier.size(48.dp)) else Block(sign, Modifier.size(48.dp).semantics { contentDescription = label }, 30, onClick = go)
+
+    /** Energy as the big strip, and the three it is made of under it. */
+    @Composable
+    private fun Totals(day: FoodDay) {
+        Strip(Modifier.fillMaxWidth().height(172.dp), day.fraction, day.total.kcal >= day.goals.kcal) { ink ->
+            Put(if (day.empty) "–" else day.amount, 10.dp, 116.dp, big(134, ink, -2.0), room = 236.dp)
+            Put("kcal", 16.dp, 154.dp, big(24, ink))
+            Put(if (day.empty) "Nothing logged yet" else day.note, 16.dp, 154.dp, big(24, ink), Side.End, 220.dp)
+            Put("of ${day.goal}", 16.dp, 40.dp, small(21, ink), Side.End)
+        }
+        day.macros.forEach { macro ->
+            Strip(Modifier.fillMaxWidth().height(58.dp), macro.fraction, macro.done) { ink ->
+                Put(macro.name, 16.dp, 38.dp, big(24, ink))
+                Put("${macro.grams} g", 112.dp, 39.dp, big(30, ink), room = 80.dp)
+                Put(if (day.empty) "of ${macro.goal} g" else macro.note, 16.dp, 37.dp, small(20, ink), Side.End, 140.dp)
+            }
+        }
+    }
+
+    @Composable
+    private fun Meals(nav: FoodNav) = nav.day.slots.forEach { meal ->
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp).height(56.dp).drawBehind { drawRect(Ink, Offset(0f, size.height - rule.toPx()), Size(size.width, rule.toPx())) }.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(meal.slot.title, Modifier.weight(1f), big(28), maxLines = 1)
+            if (meal.eaten.isNotEmpty()) BasicText("${Text.number(meal.kcal)} kcal", Modifier.padding(end = 14.dp), big(22), maxLines = 1)
+            Block("Add", Modifier.size(76.dp, 48.dp).semantics { contentDescription = "Add to ${meal.slot.title.lowercase()}" }, 22) { nav.add(meal.slot) }
+        }
+        meal.eaten.forEach { item ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).press("Change it") { nav.change(item) }
+                    .drawBehind { drawRect(Color(0xFFD0D0D0), Offset(16.dp.toPx(), size.height - 1.5.dp.toPx()), Size(size.width - 32.dp.toPx(), 1.5.dp.toPx())) }
+                    .padding(horizontal = 16.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    BasicText(item.what.food.name, style = big(22), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    BasicText(item.what.amount, style = small(18, Muted), maxLines = 1)
+                }
+                BasicText(Text.number(item.what.kcal), style = big(28), maxLines = 1)
+            }
+        }
+    }
+
     // PC
+
+    @Composable
+    private fun PcFood(state: AppState, actions: Actions) {
+        if (atFoodDay(state)) Row(Modifier.fillMaxSize()) {
+            val nav = FoodNav(state, actions)
+            Column(Modifier.weight(1f)) { Turns(nav); Totals(nav.day) }
+            Box(Modifier.width(rule).fillMaxHeight().background(Ink))
+            Box(Modifier.weight(1f)) { Tall { Meals(nav); Spacer(Modifier.height(16.dp)) } }
+        } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { Box(Modifier.width(560.dp)) { Page(20.dp) { FoodRows(Parts, state, actions) } } }
+    }
 
     @Composable
     private fun PcWorkout(state: AppState, actions: Actions) {
@@ -412,8 +509,12 @@ internal object ScoreboardTheme : Theme {
         Column(Modifier.fillMaxSize().background(White)) {
             Box(Modifier.fillMaxWidth().height(64.dp)) {
                 val live = today.gym.live
-                if (state.tab != Tab.Workout) Put("${today.weekday} ${today.dateText}", 20.dp, 42.dp, big(30))
-                else Put(gymTitle(state) + if (live == null) "" else ", ${elapsed(live.start)}", 20.dp, 42.dp, big(30), room = 540.dp)
+                val title = when (state.tab) {
+                    Tab.Workout -> gymTitle(state) + if (live == null) "" else ", ${elapsed(live.start)}"
+                    Tab.Food -> foodTitle(state)
+                    else -> "${today.weekday} ${today.dateText}"
+                }
+                Put(title, 20.dp, 42.dp, big(30), room = 450.dp)
                 Row(Modifier.align(Alignment.TopEnd)) {
                     Tab.entries.forEach { tab ->
                         val on = tab == state.tab
@@ -425,8 +526,9 @@ internal object ScoreboardTheme : Theme {
                 Box(Modifier.fillMaxWidth().height(rule).align(Alignment.BottomCenter).background(Ink))
             }
             when (state.tab) {
-                Tab.Home -> PcHome(state, actions)
+                Tab.Home -> PcHome(state, actions) { onTab(Tab.Food) }
                 Tab.Workout -> PcWorkout(state, actions)
+                Tab.Food -> PcFood(state, actions)
                 Tab.Sleep -> Row(Modifier.fillMaxSize()) {
                     PcSleep(state, Modifier.width(360.dp).fillMaxHeight(), full = false)
                     Box(Modifier.weight(1f)) { Tall { SleepView(state, wide = true) } }
@@ -441,7 +543,7 @@ internal object ScoreboardTheme : Theme {
     }
 
     @Composable
-    private fun PcHome(state: AppState, actions: Actions) {
+    private fun PcHome(state: AppState, actions: Actions, toFood: () -> Unit) {
         val today = state.today
         val water = today.water
         Row(Modifier.fillMaxWidth().fillMaxHeight((556 - 64 - 98) / (556 - 64).toFloat())) {
@@ -449,8 +551,8 @@ internal object ScoreboardTheme : Theme {
                 Put("Water", 14.dp, 32.dp, big(26, ink))
                 Put("of ${water.goal} litres", 16.dp, 32.dp, small(21, ink), Side.End)
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(392.dp)) {
-                    Put(water.amount, 10.dp, 250.dp, big(230, ink, -4.0), room = 330.dp)
-                    Put("${water.glasses} of ${water.glassesGoal} glasses, ${water.note}", 16.dp, 290.dp, small(20, ink), room = 260.dp)
+                    Put(water.amount, 10.dp, 250.dp, big(230, ink, -4.0), room = 270.dp)
+                    Put("${water.glasses} of ${water.glassesGoal} glasses, ${water.note}", 16.dp, 290.dp, small(20, ink), room = 190.dp)
                     if (water.canUndo) Undo(Modifier.align(Alignment.TopEnd).offset(y = 260.dp).size(64.dp, 48.dp), ink, 20, actions.undo)
                     Block(
                         water.add, Modifier.fillMaxWidth().padding(start = 16.dp, end = 18.dp).offset(y = 318.dp).height(58.dp),
@@ -458,12 +560,22 @@ internal object ScoreboardTheme : Theme {
                     )
                 }
             }
+            val food = today.food.today
+            Strip(Modifier.weight(1.1f).fillMaxHeight().press("Open food", onClick = toFood), food.fraction, food.total.kcal >= food.goals.kcal, upright = true) { ink ->
+                Put("Food", 14.dp, 32.dp, big(26, ink))
+                Put("of ${food.goal} kcal", 16.dp, 32.dp, small(21, ink), Side.End)
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(392.dp)) {
+                    Put(if (food.empty) "–" else food.amount, 12.dp, 250.dp, big(140, ink, -1.0), room = 240.dp)
+                    Put(if (food.empty) "Nothing logged yet" else food.note, 16.dp, 290.dp, small(20, ink), room = 220.dp)
+                    if (!food.empty) food.macros.forEachIndexed { i, macro -> Put("${macro.name} ${macro.text}", 16.dp, (326 + 26 * i).dp, big(20, ink), room = 220.dp) }
+                }
+            }
             Strip(Modifier.weight(1f).fillMaxHeight(), today.steps.fraction, today.steps.done, upright = true) { ink ->
                 Put("Steps", 14.dp, 32.dp, big(26, ink))
                 Put("of ${Text.number(today.steps.goal)}", 16.dp, 32.dp, small(21, ink), Side.End)
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(392.dp)) {
-                    Put(today.steps.total?.let(Text::number) ?: "–", 12.dp, 250.dp, big(140, ink, -1.0), room = 280.dp)
-                    Put(if (today.steps.total == null) state.stepsHint else today.steps.note, 16.dp, 290.dp, small(20, ink), room = 280.dp)
+                    Put(today.steps.total?.let(Text::number) ?: "–", 12.dp, 250.dp, big(140, ink, -1.0), room = 212.dp)
+                    Put(if (today.steps.total == null) state.stepsHint else today.steps.note, 16.dp, 290.dp, small(20, ink), room = 206.dp)
                 }
             }
             PcSleep(state, Modifier.weight(1f).fillMaxHeight(), full = true)
@@ -496,8 +608,8 @@ internal object ScoreboardTheme : Theme {
             Put("Asleep", 14.dp, 32.dp, big(26, ink))
             Put("of ${Text.hours(sleep.goalMin)}", 16.dp, 32.dp, small(21, ink), Side.End)
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(392.dp)) {
-                Put(night?.let { Text.hours(it.asleepMin) } ?: "–", 12.dp, 250.dp, big(if (full) 150 else 190, ink, -1.0), room = if (full) 280.dp else 330.dp)
-                Put(if (night == null) state.sleepHint else sleep.note, 16.dp, 290.dp, small(20, ink), room = 280.dp)
+                Put(night?.let { Text.hours(it.asleepMin) } ?: "–", 12.dp, 250.dp, big(if (full) 150 else 190, ink, -1.0), room = if (full) 212.dp else 330.dp)
+                Put(if (night == null) state.sleepHint else sleep.note, 16.dp, 290.dp, small(20, ink), room = if (full) 206.dp else 280.dp)
                 if (full && night?.deepMin != null) {
                     Put("Deep ${Text.hours(night.deepMin!!)}", 16.dp, 336.dp, big(22, ink))
                     Put("REM ${Text.hours(night.remMin ?: 0)}", 16.dp, 364.dp, big(22, ink))
@@ -539,11 +651,36 @@ internal object ScoreboardTheme : Theme {
         }
 
     @Composable
+    override fun Scan(sheet: ScanSheet) = Fonts { ScanRows(Parts, sheet) }
+
+    @Composable
+    override fun WatchFood(today: Today, actions: Actions) = Fonts {
+        Box(Modifier.size(260.dp).background(Color.Black)) { WatchFoodPage(Wrist, today.food, actions) }
+    }
+
+    @Composable
     override fun WatchGym(today: Today, actions: Actions) = Fonts {
         Box(Modifier.size(260.dp).background(Color.Black)) { WatchGymPage(Wrist, today.gym, actions) }
     }
 
     private object Wrist : WatchKit {
+        @Composable
+        override fun Food(day: FoodDay) = Column {
+            Box(Modifier.size(260.dp, 140.dp).drawBehind { drawRect(Hot, size = Size(size.width * day.fraction, size.height)) }) {
+                // Black where the orange is, white where it isn't yet
+                Box(Modifier.drawWithContent { clipRect(left = 260.dp.toPx() * day.fraction, right = 260.dp.toPx()) { this@drawWithContent.drawContent() } }) { Kcal(day, White) }
+                Box(Modifier.clearAndSetSemantics { }.drawWithContent { clipRect(right = 260.dp.toPx() * day.fraction) { this@drawWithContent.drawContent() } }) { Kcal(day, Ink) }
+            }
+            Box(Modifier.fillMaxWidth().height(46.dp)) { Put("Protein ${day.protein.text}", 130.dp, 30.dp, big(26, White), Side.Mid, 210.dp) }
+        }
+
+        @Composable
+        private fun Kcal(day: FoodDay, ink: Color) = Box(Modifier.size(260.dp, 140.dp)) {
+            Put("Food", 130.dp, 38.dp, big(24, ink), Side.Mid)
+            Put(if (day.empty) "–" else day.amount, 130.dp, 104.dp, big(80, ink, -1.0), Side.Mid, 200.dp)
+            Put("of ${day.goal} kcal", 130.dp, 129.dp, small(21, ink), Side.Mid)
+        }
+
         @Composable
         override fun Head(title: String, note: String) = Box(Modifier.fillMaxWidth().height(100.dp)) {
             Put(title, 130.dp, 60.dp, big(38, White), Side.Mid, 180.dp)
@@ -687,6 +824,47 @@ internal object ScoreboardTheme : Theme {
         @Composable
         override fun Button(text: String, strong: Boolean, modifier: Modifier, press: () -> Unit) =
             if (strong) Block(text, modifier.height(52.dp), 22, onClick = press) else Block(text, modifier.height(52.dp).border(rule, Ink), 22, White, Ink, press)
+
+        @Composable
+        override fun Choice(options: List<String>, chosen: Int, pick: (Int) -> Unit) = Wrapped {
+            options.forEachIndexed { i, text ->
+                val on = i == chosen
+                Box(Modifier.height(48.dp).option(on) { pick(i) }.background(if (on) Ink else White).border(rule, Ink).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    BasicText(text, style = big(21, if (on) White else Ink), maxLines = 1)
+                }
+            }
+        }
+
+        @Composable
+        override fun Line(label: String, unit: String, value: String, set: (String) -> Unit) =
+            Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).line(), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(label, Modifier.weight(1f).padding(end = 8.dp), big(22))
+                Box(Modifier.size(96.dp, 48.dp).border(rule, Ink).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterEnd) {
+                    NumberInput(value, label, big(28).copy(textAlign = TextAlign.End), Modifier.fillMaxWidth(), set)
+                }
+                BasicText(unit, Modifier.width(44.dp).padding(start = 8.dp), small(19, Muted), maxLines = 1)
+            }
+
+        @Composable
+        override fun Amount(value: Double, unit: String, less: () -> Unit, more: () -> Unit, set: (Double) -> Unit) =
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(76.dp).background(Hot).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Hold("−", "Less", Modifier.width(60.dp).fillMaxHeight(), less)
+                Row(Modifier.weight(1f).padding(horizontal = 8.dp).fillMaxHeight().background(White), horizontalArrangement = Arrangement.Center) {
+                    Box(Modifier.alignByBaseline()) { NumberField(value, "Amount", big(50), Modifier.width(IntrinsicSize.Min), set) }
+                    BasicText(unit, Modifier.padding(start = 8.dp).alignByBaseline(), small(21, Muted), softWrap = false, maxLines = 1)
+                }
+                Hold("+", "More", Modifier.width(60.dp).fillMaxHeight(), more)
+            }
+
+        @Composable
+        override fun Facts(of: Macros) = Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            listOf("kcal" to of.kcal, "protein" to of.protein, "carbs" to of.carbs, "fat" to of.fat).forEachIndexed { i, (name, value) ->
+                Column(Modifier.weight(1f)) {
+                    BasicText(Text.number(value.roundToInt()) + if (i > 0) " g" else "", style = big(32), maxLines = 1)
+                    BasicText(name, style = small(19, Muted), maxLines = 1)
+                }
+            }
+        }
 
         @Composable
         override fun Week(gym: GymState) {

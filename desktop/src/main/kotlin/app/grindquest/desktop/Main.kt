@@ -17,6 +17,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.grindquest.core.FileJournal
+import app.grindquest.core.FoodFinder
 import app.grindquest.core.Look
 import app.grindquest.core.Quest
 import app.grindquest.ui.Actions
@@ -51,6 +52,7 @@ fun main(args: Array<String>) {
 private fun run(home: Home, quest: Quest, startHidden: Boolean) = application(exitProcessOnExit = true) {
     val icon = painterResource("icon.png")
     val reminding = remember { Reminding(quest) }
+    val finder = remember { FoodFinder(home.folder) }
     var shown by remember { mutableStateOf(!startHidden) }
     var front by remember { mutableIntStateOf(0) }
     var tab by remember { mutableStateOf(Tab.Home) }
@@ -113,6 +115,7 @@ private fun run(home: Home, quest: Quest, startHidden: Boolean) = application(ex
                     removeSupplement = quest::removeSupplement,
                     setReminders = quest::setReminders,
                     gym = { act -> quest.act() },
+                    food = { act -> quest.act() },
                     open = { page = it },
                 )
             }
@@ -132,6 +135,7 @@ private fun run(home: Home, quest: Quest, startHidden: Boolean) = application(ex
                     sleepHint = "On your phone for now",
                     lookNote = "The phone and the watch keep their own choice for now.",
                     version = System.getProperty("grindquest.version") ?: "",
+                    finder = finder,
                 ),
                 actions,
                 onTab = { if (it == tab) page = GymPage.HOME; tab = it },

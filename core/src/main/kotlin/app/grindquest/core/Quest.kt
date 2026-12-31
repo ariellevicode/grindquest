@@ -217,6 +217,71 @@ class Quest(
         index.gym.live(at)?.let { index.gym.rests[it.first] }?.until?.takeIf { it > at }
     }
 
+    // Food
+
+    /** Logs food now, or on another [day] at the usual time of that meal. */
+    fun eat(what: List<Helping>, slot: Slot? = null, day: LocalDate? = null) {
+        val at = now()
+        val date = day ?: dayOf(at)
+        val part = slot ?: Slot.at(minuteOf(at))
+        // Two things logged at once keep their order.
+        val last = synchronized(this) { index.food.on(date).lastOrNull()?.second?.time ?: 0L }
+        val time = (if (date == dayOf(at)) at else millis(date, part.usual)).let { if (last - it in 0 until MINUTE) last + 1 else it }
+        val eaten = what.filter { it.grams > 0 }.mapIndexed { i, helping -> Eaten(date.toString(), part, time + i, newest(helping).tidy()) }
+        if (eaten.isEmpty()) return
+        // What was logged with one tap can be told apart later, so that one tap can take it back.
+        val tap = UUID.randomUUID().toString()
+        val records = synchronized(this) { putAll(eaten.mapIndexed { i, it -> body(if (eaten.size == 1) "$EATEN$tap" else "$EATEN$tap$WITH$i", Eaten.serializer(), it) }) }
+        announce(records, null)
+    }
+
+    /** A food whose numbers were put right since is logged with the right ones. */
+    private fun newest(helping: Helping): Helping {
+        val kept = synchronized(this) { index.food.foods[helping.food.id] } ?: return helping
+        return if (kept.weighed == helping.food.weighed) helping.copy(food = kept) else helping
+    }
+
+    fun eat(what: Helping, slot: Slot? = null, day: LocalDate? = null) = eat(listOf(what), slot, day)
+
+    fun changeEaten(id: String, what: Helping, slot: Slot) {
+        if (what.grams <= 0) return removeEaten(id)
+        val old = synchronized(this) { index.food.eaten(id) } ?: return
+        write("$EATEN$id", Eaten.serializer(), old.copy(what = what.tidy(), slot = slot))
+    }
+
+    fun removeEaten(id: String) = delete("$EATEN$id")
+
+    /** Takes back what the latest tap logged. */
+    fun undoEaten() = today().food.undo.forEach { removeEaten(it.id) }
+
+    /** Keeps a food that was scanned or typed in, on every device. Returns it as it was kept. */
+    fun saveFood(food: Food): Food {
+        val code = food.barcode?.let(Barcode::clean)
+        val id = food.id.ifEmpty { code?.let { "code-$it" } ?: UUID.randomUUID().toString().take(8) }
+        val clean = food.tidy().copy(id = id, barcode = code, made = if (food.made == 0L) now() else food.made)
+        write("$FOOD$id", Food.serializer(), clean)
+        return clean
+    }
+
+    /** What was already eaten stays as it was. */
+    fun removeFood(id: String) = delete("$FOOD$id")
+
+    fun food(barcode: String): Food? {
+        val code = Barcode.clean(barcode) ?: return null
+        return synchronized(this) { index.food.foods.values.firstOrNull { it.barcode == code } }
+    }
+
+    /** Returns the id it is kept under. */
+    fun saveMeal(name: String, items: List<Helping>, id: String? = null): String {
+        val key = id ?: UUID.randomUUID().toString().take(8)
+        val made = synchronized(this) { index.food.meals[key]?.made } ?: now()
+        val meal = SavedMeal(key, name.trim().take(40).ifEmpty { "Meal" }, items.take(30).map { it.tidy() }, made)
+        if (items.isNotEmpty()) write("$MEAL$key", SavedMeal.serializer(), meal)
+        return key
+    }
+
+    fun removeMeal(id: String) = delete("$MEAL$id")
+
     /** A yes or no that belongs to this device alone, like starting with Windows. */
     fun setLocal(name: String, on: Boolean) = write("${Record.LOCAL}$name", Boolean.serializer(), on)
 
@@ -313,6 +378,30 @@ class Quest(
             coming = coming(goals, times, minute, sleep.bedtime),
             week = week(date, goals),
             gym = gym(date, goals, at),
+            food = food(date, goals, minute, at),
+        )
+    }
+
+    private fun food(date: LocalDate, goals: Goals, minute: Int, at: Long): FoodState {
+        val food = index.food
+        val days = (6L downTo 0L).map { back ->
+            val day = date.minusDays(back)
+            val label = when (back) {
+                0L -> "Today"
+                1L -> "Yesterday"
+                else -> "${day.dayOfWeek.name.take(3).lowercase().replaceFirstChar(Char::uppercase)} ${Text.day(day)}"
+            }
+            FoodDay(day, label, food.on(day).map { (id, eaten) -> Eating(id, eaten.slot, minuteOf(eaten.time), eaten.what) }, goals)
+        }
+        return FoodState(
+            days = days,
+            meals = food.meals.values.sortedBy { it.made },
+            saved = food.foods.values.sortedByDescending { it.made },
+            recent = food.recent(),
+            slot = Slot.at(minute),
+            undo = food.on(date).lastOrNull()?.takeIf { at - it.second.time < UNDO_FOR }?.let { (last, _) ->
+                food.on(date).filter { (id, _) -> id.substringBefore(WITH) == last.substringBefore(WITH) }.map { (id, eaten) -> Eating(id, eaten.slot, minuteOf(eaten.time), eaten.what) }
+            }.orEmpty(),
         )
     }
 
@@ -356,6 +445,10 @@ class Quest(
         }
         supplements.forEach { s -> s.takenAt?.let { events += Event(it, EventKind.Supplement, s.name) } }
         drinks.forEach { events += Event(it.minute, EventKind.Water, "Water, ${it.ml} ml") }
+        index.food.on(date).groupBy { it.second.slot }.forEach { (slot, eaten) ->
+            val state = SlotState(slot, eaten.map { (id, e) -> Eating(id, slot, minuteOf(e.time), e.what) })
+            events += Event(state.eaten.first().minute, EventKind.Food, "${slot.title}, ${Text.number(state.kcal)} kcal", state.names)
+        }
         return events.filter { it.minute <= minute }.sortedBy { it.minute }
     }
 
@@ -380,19 +473,24 @@ class Quest(
         }
     }
 
-    /** Average of the day's goals, each capped at 100%. Steps and sleep only count once there is data. */
+    /**
+     * Average of the day's goals, each capped at 100%. Steps and sleep only count once there is data.
+     * Food counts by its protein, so that eating more never looks like doing better.
+     */
     private fun percent(day: LocalDate, goals: Goals): Int? {
         val ml = sips(day).sumOf { it.ml }
         val taken = index.taken[day].orEmpty()
         val steps = index.steps[day]
         val night = index.nights[day]
-        if (ml == 0 && taken.isEmpty() && steps == null && night == null) return null
+        val eaten = index.food.on(day)
+        if (ml == 0 && taken.isEmpty() && steps == null && night == null && eaten.isEmpty()) return null
         val wanted = index.supplements.list
         val parts = buildList {
             add(ml / goals.waterMl.toDouble())
             if (wanted.isNotEmpty()) add(wanted.count { it.id in taken } / wanted.size.toDouble())
             if (steps != null) add(steps.total / goals.steps.toDouble())
             if (night != null) add(night.asleepMin / goals.sleepMin.toDouble())
+            if (index.food.counts(day)) add(eaten.sumOf { it.second.what.macros.protein } / goals.protein)
         }
         return (parts.sumOf { it.coerceIn(0.0, 1.0) } / parts.size * 100 + 1e-6).toInt()
     }
@@ -450,6 +548,7 @@ class Quest(
         val steps = HashMap<LocalDate, StepsDay>()
         val nights = HashMap<LocalDate, Night>()
         val gym = GymIndex()
+        val food = FoodIndex()
         private val drinkDay = HashMap<String, LocalDate>()
 
         fun lastDrink(day: LocalDate): String? = drinks[day]?.maxByOrNull { it.value.time }?.key
@@ -486,6 +585,9 @@ class Quest(
                     val sets = gym.sets.getOrPut(session, ::HashMap).getOrPut(lift) { java.util.TreeMap() }
                     keep(sets, number.toIntOrNull() ?: return, read(SetDone.serializer(), record))
                 }
+                key.startsWith(EATEN) -> food.keep(key.removePrefix(EATEN), read(Eaten.serializer(), record))
+                key.startsWith(FOOD) -> keep(food.foods, key.removePrefix(FOOD), read(Food.serializer(), record))
+                key.startsWith(MEAL) -> keep(food.meals, key.removePrefix(MEAL), read(SavedMeal.serializer(), record))
                 key.startsWith("steps/") -> keep(steps, key, read(StepsDay.serializer(), record))
                 key.startsWith("sleep/") -> keep(nights, key, read(Night.serializer(), record))
             }
@@ -514,8 +616,12 @@ class Quest(
         const val SESSION = "gym/"
         const val SET = "rep/"
         const val REST = "rest/"
+        const val EATEN = "eaten/"
+        const val FOOD = "set/food/"
+        const val MEAL = "set/meal/"
         const val PAST = 30
         const val MINUTE = 60_000L
+        const val WITH = "+"
         const val UNDO_FOR = 30 * MINUTE
         const val WIND_DOWN = 45
 

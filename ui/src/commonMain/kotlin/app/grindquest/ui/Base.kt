@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.grindquest.core.FoodFinder
 import app.grindquest.core.Goals
 import app.grindquest.core.Look
 import app.grindquest.core.Quest
@@ -47,7 +48,7 @@ internal fun family(vararg files: Pair<String, FontWeight>): FontFamily {
     return remember(source, files[0].first) { FontFamily(files.map { (file, weight) -> source.font(file, weight) }) }
 }
 
-enum class Tab { Home, Workout, Sleep, Settings }
+enum class Tab { Home, Workout, Food, Sleep, Settings }
 
 /** Everything a screen can ask for. Every look offers all of it. */
 data class Actions(
@@ -61,7 +62,11 @@ data class Actions(
     val setReminders: (Boolean) -> Unit = {},
     /** Anything about routines and workouts, done to the [Quest] itself. */
     val gym: (Quest.() -> Unit) -> Unit = {},
-    /** Goes to a [GymPage]. */
+    /** The same for what was eaten and what is saved to eat again. */
+    val food: (Quest.() -> Unit) -> Unit = {},
+    /** Reads a barcode with the camera, on a device that has one. */
+    val scan: (() -> Unit)? = null,
+    /** Goes to a [GymPage] or a [FoodPage]. */
     val open: (String) -> Unit = {},
 )
 
@@ -76,7 +81,7 @@ sealed interface Extra {
 data class AppState(
     val today: Today,
     val tab: Tab = Tab.Home,
-    /** Where the workout tab is, a [GymPage]. */
+    /** Where the workout or the food tab is, a [GymPage] or a [FoodPage]. */
     val page: String = GymPage.HOME,
     val remindersOn: Boolean = true,
     val extras: List<Extra> = emptyList(),
@@ -86,10 +91,12 @@ data class AppState(
     /** Said under the look picker once the choice really reaches other devices. */
     val lookNote: String? = null,
     val version: String = "",
+    /** The food list and the barcodes. */
+    val finder: FoodFinder? = null,
 )
 
-/** Space the system bars take, so a look can draw behind them. */
-data class Bars(val top: Dp = 0.dp, val bottom: Dp = 0.dp)
+/** Space the system bars take, so a look can draw behind them. While someone is [typing] the keyboard is the bottom one, and the tabs make room for it. */
+data class Bars(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val typing: Boolean = false)
 
 /** The layouts hold a little large text; past that they scale as a whole with the display size. */
 @Composable

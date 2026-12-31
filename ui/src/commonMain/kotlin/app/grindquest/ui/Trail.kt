@@ -46,15 +46,19 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.grindquest.core.FoodDay
 import app.grindquest.core.GymState
 import app.grindquest.core.LiveState
 import app.grindquest.core.Look
+import app.grindquest.core.Macros
 import app.grindquest.core.Plates
 import app.grindquest.core.Rest
 import app.grindquest.core.SetState
 import app.grindquest.core.SleepState
+import app.grindquest.core.SlotState
 import app.grindquest.core.SupplementState
 import app.grindquest.core.Text
 import app.grindquest.core.Today
@@ -82,7 +86,7 @@ internal object TrailTheme : Theme {
     override val ground = Grass
     override val accent = Red
     override val darkBottom = true
-    override fun darkTop(tab: Tab) = tab != Tab.Home
+    override fun darkTop(tab: Tab, page: String) = tab != Tab.Home && (tab != Tab.Food || FoodPage.of(page).kind != FoodPage.Kind.Day)
     override val reminderWidth = 376
     override val reminderHeight = 190
 
@@ -181,6 +185,7 @@ internal object TrailTheme : Theme {
     private fun tabName(tab: Tab) = when (tab) {
         Tab.Home -> Look.Trail.home
         Tab.Workout -> "Workout"
+        Tab.Food -> "Food"
         Tab.Sleep -> "Sleep"
         Tab.Settings -> "Settings"
     }
@@ -219,8 +224,9 @@ internal object TrailTheme : Theme {
         Column(Modifier.fillMaxSize().background(Grass)) {
             Box(Modifier.weight(1f)) {
                 when (state.tab) {
-                    Tab.Home -> Home(state, actions, bars.top)
+                    Tab.Home -> Home(state, actions, bars.top) { onTab(Tab.Food) }
                     Tab.Workout -> Workout(state, actions, bars.top)
+                    Tab.Food -> Food(state, actions, bars.top)
                     Tab.Sleep -> Tall {
                         Box(Modifier.fillMaxWidth()) {
                             NightScene(Modifier.fillMaxWidth().height(224.dp))
@@ -238,23 +244,24 @@ internal object TrailTheme : Theme {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 5.dp).padding(bottom = bars.bottom).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tab.entries.forEach { tab -> NavTab(tab, tab == state.tab, Modifier.weight(1f), White, Ink, NavOff) { onTab(tab) } }
+            if (bars.typing) Spacer(Modifier.height(bars.bottom))
+            else Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 3.dp).padding(bottom = bars.bottom).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Tab.entries.forEach { tab -> NavTab(tab, tab == state.tab, Modifier.weight(1f), White, Ink, NavOff, 20) { onTab(tab) } }
             }
         }
     }
 
     @Composable
-    private fun NavTab(tab: Tab, on: Boolean, modifier: Modifier, fill: Color, ink: Color, off: Color, onClick: () -> Unit) =
-        Box(modifier.height(52.dp).tab(on, onClick).padding(4.dp).let { if (on) it.panel(fill, fill) else it }, contentAlignment = Alignment.Center) {
-            BasicText(tabName(tab), style = t(24, if (on) ink else off))
+    private fun NavTab(tab: Tab, on: Boolean, modifier: Modifier, fill: Color, ink: Color, off: Color, size: Int = 22, onClick: () -> Unit) =
+        Box(modifier.height(52.dp).tab(on, onClick).padding(horizontal = 1.dp, vertical = 4.dp).let { if (on) it.panel(fill, fill) else it }, contentAlignment = Alignment.Center) {
+            BasicText(tabName(tab), style = t(size, if (on) ink else off), maxLines = 1, softWrap = false)
         }
 
     @Composable
-    private fun Home(state: AppState, actions: Actions, top: Dp) = Tall { room ->
+    private fun Home(state: AppState, actions: Actions, top: Dp, toFood: () -> Unit) = Tall { room ->
         val today = state.today
         val deep = today.sleep.stages != null
-        val habits = 114.dp + 72.dp + (if (deep) 76 else 62).dp + 54.dp * today.supplements.size + 12.dp
+        val habits = 114.dp + 72.dp + 72.dp + (if (deep) 76 else 62).dp + 54.dp * today.supplements.size + 12.dp
         val week = 104.dp
         val scene = (room - habits - week - 20.dp).coerceIn(272.dp, 296.dp)
         Box(Modifier.fillMaxWidth()) {
@@ -266,6 +273,8 @@ internal object TrailTheme : Theme {
             Column(Modifier.padding(top = scene, start = 8.dp, end = 8.dp)) {
                 Column(Modifier.fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 6.dp)) {
                     WaterRow(today, actions, narrow = true)
+                    Divide()
+                    FoodRow(today, toFood)
                     Divide()
                     StepsRow(state)
                     Divide()
@@ -293,6 +302,17 @@ internal object TrailTheme : Theme {
             Pips(water.glassesGoal, water.fraction, Modifier.fillMaxWidth().offset(y = 70.dp).height(14.dp))
             Put(water.note, 0.dp, 104.dp, t(21, Muted))
             if (water.canUndo) Undo(Modifier.align(Alignment.BottomEnd).offset(y = 8.dp).size(64.dp, 44.dp), actions.undo)
+        }
+    }
+
+    @Composable
+    private fun FoodRow(today: Today, open: () -> Unit) {
+        val day = today.food.today
+        Box(Modifier.fillMaxWidth().height(70.dp).press("Open food", onClick = open)) {
+            Picture(Art.food, 4.dp, Modifier.offset(0.dp, 10.dp))
+            Figure(if (day.empty) null else day.amount, if (day.empty) "Nothing eaten yet" else "kcal", 38.dp)
+            if (!day.empty) Put("${day.protein.grams} g protein", 0.dp, 37.dp, t(21, Muted), Side.End, 96.dp)
+            Meter(day.fraction, Modifier.offset(y = 47.dp).padding(start = 60.dp).fillMaxWidth().height(14.dp))
         }
     }
 
@@ -558,7 +578,107 @@ internal object TrailTheme : Theme {
         }
     }
 
+    // Food
+
+    @Composable
+    private fun Meadow(modifier: Modifier, wide: Boolean = false) = BoxWithConstraints(modifier.clipToBounds()) {
+        val density = LocalDensity.current
+        val px = with(density) { 4.dp.toPx() }.roundToInt().coerceAtLeast(1)
+        val cells = ceil(with(density) { maxWidth.toPx() } / px).toInt().coerceIn(60, 600)
+        val art = remember(cells, wide) { meadow(cells, wide) }
+        Box(Modifier.fillMaxSize().drawBehind {
+            val top = size.height.roundToInt() - MEADOW * px
+            drawRect(PALETTE.getValue('S'))
+            pixels(art, 0, top, px)
+            pixels(Art.sit, ((if (wide) cells * 2 / 3 else cells * 3 / 5) - 14) * px, top + 36 * px, px)
+        })
+    }
+
+    @Composable
+    private fun Food(state: AppState, actions: Actions, top: Dp) {
+        if (!atFoodDay(state)) Column {
+            Box(Modifier.fillMaxWidth().background(DeepGrass).padding(top = top).height(52.dp)) { Put(foodTitle(state), 16.dp, 37.dp, t(32, White)) }
+            Page(8.dp, 8.dp) { FoodRows(Parts, state, actions) }
+        } else Tall {
+            val nav = FoodNav(state, actions)
+            Box(Modifier.fillMaxWidth()) {
+                Meadow(Modifier.fillMaxWidth().height(top + 204.dp))
+                Put("Food", 16.dp, top + 38.dp, t(32))
+                Put(Text.day(foodDay(state).date), 16.dp, top + 38.dp, t(22), Side.End)
+                Column(Modifier.padding(top = top + 188.dp, start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+                    Plate(nav, Modifier.fillMaxWidth())
+                    nav.day.slots.forEach { Meal(it, nav, Modifier.fillMaxWidth().padding(top = 8.dp)) }
+                }
+            }
+        }
+    }
+
+    /** The day in numbers. */
+    @Composable
+    private fun Plate(nav: FoodNav, modifier: Modifier) = Column(modifier.panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        val day = nav.day
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Turn("‹", "The day before", nav.earlier)
+            BasicText(day.label, Modifier.weight(1f), t(26).copy(textAlign = TextAlign.Center), maxLines = 1)
+            Turn("›", "The day after", nav.later)
+        }
+        Box(Modifier.fillMaxWidth().height(50.dp)) {
+            Row {
+                BasicText(if (day.empty) "–" else day.amount, Modifier.alignByBaseline(), t(50), softWrap = false)
+                BasicText(if (day.empty) "Nothing logged yet" else "of ${day.goal} kcal", Modifier.padding(start = 10.dp).alignByBaseline(), t(23, Muted), softWrap = false, maxLines = 1)
+            }
+            if (!day.empty) Put(day.note, 0.dp, 37.dp, t(23), Side.End, 110.dp)
+        }
+        Meter(day.fraction, Modifier.fillMaxWidth().height(18.dp))
+        Spacer(Modifier.height(6.dp))
+        day.macros.forEach { macro ->
+            Row(Modifier.height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(macro.name, Modifier.width(74.dp), t(23), maxLines = 1)
+                Meter(macro.fraction, Modifier.weight(1f).height(14.dp))
+                BasicText(macro.text, Modifier.width(106.dp), t(22, Muted).copy(textAlign = TextAlign.End), maxLines = 1, softWrap = false)
+            }
+        }
+    }
+
+    @Composable
+    private fun Turn(sign: String, label: String, go: (() -> Unit)?) =
+        if (go == null) Spacer(Modifier.size(48.dp)) else Quiet(sign, Modifier.size(48.dp).semantics { contentDescription = label }, 30, go)
+
+    @Composable
+    private fun Meal(meal: SlotState, nav: FoodNav, modifier: Modifier) = Column(modifier.panel().padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
+        Row(Modifier.height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicText(meal.slot.title, Modifier.weight(1f), t(28), maxLines = 1)
+            if (meal.eaten.isNotEmpty()) BasicText("${Text.number(meal.kcal)} kcal", Modifier.padding(end = 12.dp), t(23, Muted), maxLines = 1)
+            Quiet("Add", Modifier.size(76.dp, 48.dp).semantics { contentDescription = "Add to ${meal.slot.title.lowercase()}" }) { nav.add(meal.slot) }
+        }
+        meal.eaten.forEach { item ->
+            Divide()
+            Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).press("Change it") { nav.change(item) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    BasicText(item.what.food.name, style = t(24), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    BasicText(item.what.amount, style = t(20, Muted), maxLines = 1)
+                }
+                BasicText(Text.number(item.what.kcal), Modifier.padding(end = 4.dp), t(24), maxLines = 1)
+            }
+        }
+    }
+
     // PC
+
+    @Composable
+    private fun PcFood(state: AppState, actions: Actions) {
+        if (atFoodDay(state)) {
+            val nav = FoodNav(state, actions)
+            Meadow(Modifier.fillMaxWidth().height(216.dp), wide = true)
+            Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 192.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Plate(nav, Modifier.weight(1f))
+                Box(Modifier.weight(1f)) { Tall { nav.day.slots.forEach { Meal(it, nav, Modifier.fillMaxWidth().padding(bottom = 8.dp)) } } }
+            }
+        } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.fillMaxWidth().height(60.dp).background(DeepGrass))
+            Box(Modifier.width(560.dp)) { Page(12.dp) { FoodRows(Parts, state, actions) } }
+        }
+    }
 
     @Composable
     private fun PcWorkout(state: AppState, actions: Actions) {
@@ -601,8 +721,9 @@ internal object TrailTheme : Theme {
         val today = state.today
         Box(Modifier.fillMaxSize().background(Grass)) {
             when (state.tab) {
-                Tab.Home -> PcHome(state, actions)
+                Tab.Home -> PcHome(state, actions) { onTab(Tab.Food) }
                 Tab.Workout -> PcWorkout(state, actions)
+                Tab.Food -> PcFood(state, actions)
                 Tab.Sleep -> {
                     NightScene(Modifier.fillMaxWidth().height(224.dp))
                     Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 212.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -618,8 +739,13 @@ internal object TrailTheme : Theme {
                     }
                 }
             }
-            val ink = if (state.tab == Tab.Home) Ink else White
-            Put(if (state.tab == Tab.Workout) gymTitle(state) else "${today.weekday} ${today.dateText}", 20.dp, 38.dp, t(30, ink), room = 520.dp)
+            val ink = if (state.tab == Tab.Home || state.tab == Tab.Food && atFoodDay(state)) Ink else White
+            val title = when (state.tab) {
+                Tab.Workout -> gymTitle(state)
+                Tab.Food -> foodTitle(state)
+                else -> "${today.weekday} ${today.dateText}"
+            }
+            Put(title, 20.dp, 38.dp, t(30, ink), room = 440.dp)
             Row(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 12.dp)) {
                 Tab.entries.forEach { tab -> NavTab(tab, tab == state.tab, Modifier.width(100.dp), White, Ink, ink) { onTab(tab) } }
             }
@@ -627,7 +753,7 @@ internal object TrailTheme : Theme {
     }
 
     @Composable
-    private fun PcHome(state: AppState, actions: Actions) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    private fun PcHome(state: AppState, actions: Actions, toFood: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
         val today = state.today
         val density = LocalDensity.current
         val px = with(density) { 4.dp.toPx() }.roundToInt().coerceAtLeast(1)
@@ -664,6 +790,7 @@ internal object TrailTheme : Theme {
                     StepsRow(state)
                     if (today.supplements.isEmpty()) Divide() else today.supplements.take(1).forEach { Divide(); DoseRow(it, actions) }
                 }
+                PcPlate(today, Modifier.width(238.dp).fillMaxHeight(), toFood)
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Column(Modifier.fillMaxWidth().weight(1f).panel().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceEvenly) {
                         SleepRow(state)
@@ -678,7 +805,34 @@ internal object TrailTheme : Theme {
         }
     }
 
+    @Composable
+    private fun PcPlate(today: Today, modifier: Modifier, open: () -> Unit) {
+        val day = today.food.today
+        Column(modifier.panel().press("Open food", onClick = open).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Picture(Art.food, 3.dp)
+                    BasicText("Food", Modifier.padding(start = 12.dp), t(26))
+                }
+                BasicText(if (day.empty) "–" else day.amount, style = t(48), maxLines = 1)
+                BasicText(if (day.empty) "Nothing logged yet" else "of ${day.goal} kcal", style = t(22, Muted), maxLines = 1)
+                Meter(day.fraction, Modifier.padding(top = 8.dp).fillMaxWidth().height(16.dp))
+            }
+            day.macros.forEach { macro ->
+                Row { BasicText(macro.name, Modifier.weight(1f), t(22), maxLines = 1); BasicText(macro.text, style = t(22, Muted), maxLines = 1) }
+            }
+        }
+    }
+
     // Watch
+
+    @Composable
+    override fun Scan(sheet: ScanSheet) = Fonts { ScanRows(Parts, sheet) }
+
+    @Composable
+    override fun WatchFood(today: Today, actions: Actions) = Fonts {
+        Box(Modifier.size(260.dp).background(Color.Black)) { WatchFoodPage(Wrist, today.food, actions) }
+    }
 
     @Composable
     override fun Watch(today: Today, actions: Actions) = Fonts {
@@ -698,6 +852,15 @@ internal object TrailTheme : Theme {
     }
 
     private object Wrist : WatchKit {
+        @Composable
+        override fun Food(day: FoodDay) = Box(Modifier.fillMaxWidth().height(178.dp)) {
+            Picture(Art.food, 4.dp, Modifier.offset(106.dp, 14.dp))
+            Put(if (day.empty) "–" else day.amount, 130.dp, 106.dp, t(58, White), Side.Mid, 180.dp)
+            Put("of ${day.goal} kcal", 130.dp, 128.dp, t(23, NavOff), Side.Mid)
+            Meter(day.fraction, Modifier.offset(40.dp, 136.dp).size(180.dp, 12.dp))
+            Put(day.protein.text + " protein", 130.dp, 168.dp, t(23, White), Side.Mid, 200.dp)
+        }
+
         @Composable
         override fun Head(title: String, note: String) = Box(Modifier.fillMaxWidth().height(96.dp)) {
             Put(title, 130.dp, 56.dp, t(36, White), Side.Mid, 170.dp)
@@ -830,11 +993,52 @@ internal object TrailTheme : Theme {
             TextInput(hint, t(24), Muted, Modifier.panel(), submit) { Quiet(button, Modifier.size(104.dp, 48.dp), onClick = it) }
 
         @Composable
-        override fun Field(value: String, hint: String, set: (String) -> Unit) = TextLine(value, hint, t(26), Muted, Modifier.panel(), set)
+        override fun Field(value: String, hint: String, set: (String) -> Unit) = TextLine(value, hint, t(26), Muted, Modifier.padding(top = 8.dp).panel(), set)
 
         @Composable
         override fun Button(text: String, strong: Boolean, modifier: Modifier, press: () -> Unit) =
             if (strong) Push(text, modifier.height(52.dp), 25, onClick = press) else Quiet(text, modifier.height(52.dp), 24, press)
+
+        @Composable
+        override fun Choice(options: List<String>, chosen: Int, pick: (Int) -> Unit) = Wrapped {
+            options.forEachIndexed { i, text ->
+                val on = i == chosen
+                Box(Modifier.height(48.dp).option(on) { pick(i) }.panel(if (on) Ink else White).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    BasicText(text, style = t(23, if (on) White else Ink), maxLines = 1)
+                }
+            }
+        }
+
+        @Composable
+        override fun Line(label: String, unit: String, value: String, set: (String) -> Unit) =
+            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(label, Modifier.weight(1f).padding(end = 8.dp), t(24))
+                Box(Modifier.size(96.dp, 48.dp).panel().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterEnd) {
+                    NumberInput(value, label, t(28).copy(textAlign = TextAlign.End), Modifier.fillMaxWidth(), set)
+                }
+                BasicText(unit, Modifier.width(44.dp).padding(start = 8.dp), t(21, Muted), maxLines = 1)
+            }
+
+        @Composable
+        override fun Amount(value: Double, unit: String, less: () -> Unit, more: () -> Unit, set: (Double) -> Unit) =
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(64.dp).panel(), verticalAlignment = Alignment.CenterVertically) {
+                Hold("−", "Less", Ink, Modifier.width(64.dp).fillMaxHeight(), less)
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
+                    Box(Modifier.alignByBaseline()) { NumberField(value, "Amount", t(46), Modifier.width(IntrinsicSize.Min), set) }
+                    BasicText(unit, Modifier.padding(start = 8.dp).alignByBaseline(), t(23, Muted), softWrap = false, maxLines = 1)
+                }
+                Hold("+", "More", Ink, Modifier.width(64.dp).fillMaxHeight(), more)
+            }
+
+        @Composable
+        override fun Facts(of: Macros) = Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            listOf("kcal" to of.kcal, "protein" to of.protein, "carbs" to of.carbs, "fat" to of.fat).forEachIndexed { i, (name, value) ->
+                Column(Modifier.weight(1f)) {
+                    BasicText(Text.number(value.roundToInt()) + if (i > 0) " g" else "", style = t(30), maxLines = 1)
+                    BasicText(name, style = t(20, Muted), maxLines = 1)
+                }
+            }
+        }
 
         @Composable
         override fun Week(gym: GymState) {

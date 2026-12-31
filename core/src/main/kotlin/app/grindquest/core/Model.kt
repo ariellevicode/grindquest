@@ -13,7 +13,15 @@ data class Goals(
     val bedMin: Int = 23 * 60,
     /** Days a week with a workout. */
     val workouts: Int = 3,
+    /** What a day of food adds up to. The rest is in grams. */
+    val kcal: Int = 2000,
+    val protein: Int = 100,
+    val carbs: Int = 250,
+    val fat: Int = 65,
 ) {
+    /** What the three add up to in kcal, to see whether they fit [kcal]. */
+    val energy: Int get() = Macros.energy(protein.toDouble(), carbs.toDouble(), fat.toDouble()).toInt()
+
     fun tidy() = copy(
         waterMl = waterMl.coerceIn(500, 6000),
         glassMl = glassMl.coerceIn(50, 1000),
@@ -22,6 +30,10 @@ data class Goals(
         wakeMin = Math.floorMod(wakeMin, DAY),
         bedMin = Math.floorMod(bedMin, DAY),
         workouts = workouts.coerceIn(1, 7),
+        kcal = kcal.coerceIn(1200, 6000),
+        protein = protein.coerceIn(20, 400),
+        carbs = carbs.coerceIn(20, 800),
+        fat = fat.coerceIn(20, 300),
     )
 }
 
